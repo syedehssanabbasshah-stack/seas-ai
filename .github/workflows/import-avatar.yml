@@ -54,8 +54,8 @@ jobs:
         run: |
           git config user.name "Seas AI"
           git config user.email "seas-ai@users.noreply.github.com"
-          git rm -r -q sync
-          git rm -q .github/workflows/import-avatar.yml
+          git rm -r -q -f sync
+          git rm -q -f .github/workflows/import-avatar.yml
           git add assets/js/avatar.js assets/js/cloud.js assets/js/app.js
           git commit -m "Add the stonic-style character: face, hair, eyes and headset"
           git push
