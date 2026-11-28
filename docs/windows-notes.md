@@ -59,6 +59,5 @@ build log prints the Authenticode status of each `.exe`.
 
 ## Verify a download
 
-Every release is built by GitHub Actions from the tagged commit. Compare the installer
-size and the workflow run listed on the release page for the Authenticode status of
-each `.exe`.
+Every release is built by GitHub Actions from the tagged commit; open the workflow run
+listed on the release page to see the Authenticode status of each `.exe`.
