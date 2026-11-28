@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to release (e.g. v3.2.0); empty = build only
-        required: false
+        description: Tag to release, e.g. v3.2.0
+        required: true
 
 permissions:
   contents: write
