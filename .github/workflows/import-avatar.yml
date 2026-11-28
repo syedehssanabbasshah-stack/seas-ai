@@ -23,6 +23,20 @@ jobs:
             echo "$(wc -c < "$f") bytes  $(sha256sum "$f" | cut -d' ' -f1)  $f"
           done
 
+      - name: Repair the first piece
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('sync/p00.b64')
+          s = p.read_text().strip()
+          if len(s) == 3299 and s[1485:1488] == 'QnX' and s[1488] == '2':
+              s = s[:1488] + 'k' + s[1488:]
+              p.write_text(s + '\n')
+              print('p00 repaired ->', len(s))
+          else:
+              print('p00 already', len(s))
+          PY
+
       - name: Unpack the payload
         run: |
           cat sync/p*.b64 | tr -d '\n' > /tmp/payload.b64
