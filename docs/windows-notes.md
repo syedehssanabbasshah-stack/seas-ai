@@ -55,10 +55,10 @@ from a public CA (OV/EV code signing) or a trusted signing service such as
 Azure Trusted Signing. Free options exist for open-source projects (for example
 SignPath Foundation). Once the secrets are set, the next tagged build ships a signed
 `Seas AI.exe` and `Seas-AI-<version>-Setup.exe` that Smart App Control accepts, and the
-"Signing status" step in the workflow confirms it.
+build log prints the Authenticode status of each `.exe`.
 
 ## Verify a download
 
 Every release is built by GitHub Actions from the tagged commit. Compare the installer
-size and the workflow run listed on the release page; the run log prints the
-Authenticode status of each `.exe`.
+size and the workflow run listed on the release page for the Authenticode status of
+each `.exe`.
