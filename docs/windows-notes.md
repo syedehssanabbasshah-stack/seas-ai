@@ -1,3 +1,13 @@
+## Downloads in this release
+
+| File | For |
+| --- | --- |
+| `Seas-AI-<version>-Setup.exe` | Windows 10/11 x64 installer |
+| `Seas-AI-<version>-x86_64.AppImage` | Linux x64 |
+| `Seas-AI-Cloudflare-<version>.zip` | Web build for Cloudflare Pages |
+
+---
+
 # Windows: "Smart App Control blocked an app that may be unsafe"
 
 Windows 11 shows this box for `Seas AI.exe` because the installer is **not code-signed**.
@@ -52,4 +62,3 @@ SignPath Foundation). Once the secrets are set, the next tagged build ships a si
 Every release is built by GitHub Actions from the tagged commit. Compare the installer
 size and the workflow run listed on the release page; the run log prints the
 Authenticode status of each `.exe`.
-
