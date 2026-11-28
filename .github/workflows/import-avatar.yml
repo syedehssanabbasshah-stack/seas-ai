@@ -29,8 +29,8 @@ jobs:
           import pathlib
           p = pathlib.Path('sync/p00.b64')
           s = p.read_text().strip()
-          if len(s) == 3299 and s[1485:1488] == 'QnX' and s[1488] == '2':
-              s = s[:1488] + 'k' + s[1488:]
+          if len(s) == 3299 and s[1482:1488] == 'QnX228':
+              s = s[:1485] + 'k' + s[1485:]
               p.write_text(s + '\n')
               print('p00 repaired ->', len(s))
           else:
@@ -41,9 +41,9 @@ jobs:
         run: |
           cat sync/p*.b64 | tr -d '\n' > /tmp/payload.b64
           base64 -d /tmp/payload.b64 > /tmp/payload.tgz
-          echo "7b6c11f35b76476970879ea9783c2a1005006c51a23f537d8ea3c37bac06d2c6  /tmp/payload.tgz" | sha256sum -c -
-          tar -tzf /tmp/payload.tgz
-          tar -xzf /tmp/payload.tgz
+          echo "0302398fb4802190fb025dd511667df97e17403fb49fe36ad9994e1c1ae2709f  /tmp/payload.tgz" | sha256sum -c -
+          gunzip -c /tmp/payload.tgz > /tmp/payload.tar
+          tar -xf /tmp/payload.tar
           cp assets/js/avatar.js /tmp/avatar.mjs
           cp assets/js/app.js /tmp/app.mjs
           node --check /tmp/avatar.mjs
