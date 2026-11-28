@@ -13,7 +13,9 @@ import {
   extractMemory,
 } from './memory.js';
 import { tts, stt, defaultVoice } from './voice.js';
-import { Nebula, Starfield, createWave } from './character.js';
+import { Starfield, createWave } from './character.js';
+import { Avatar } from './avatar.js?v=4';
+import { cloud } from './cloud.js';
 import { AgentTown } from './agents.js';
 import { Globe } from './globe.js';
 import { createTelemetry } from './telemetry.js';
@@ -164,7 +166,7 @@ async function send(rawText) {
 
   const typing = addTyping();
   setOrb('thinking');
-  $('#statusLine').textContent = `SYS · ${state.apiKey ? 'engine' : 'local core'} · processing`;
+  $('#statusLine').textContent = `SYS · ${state.apiKey ? 'engine' : cloud.ready ? 'cloud worker' : 'local core'} · processing`;
 
   let result;
   try {
@@ -181,7 +183,9 @@ async function send(rawText) {
   saveState();
 
   $('#latency').textContent = `${result.ms ?? 0} ms`;
-  $('#statusLine').textContent = `SYS · ${result.source === 'engine' ? state.model : result.source === 'skill' ? 'skill matrix' : 'local core'}`;
+  $('#statusLine').textContent = `SYS · ${
+    result.source === 'engine' ? state.model : result.source === 'cloud' ? 'cloud worker' : result.source === 'skill' ? 'skill matrix' : 'local core'
+  }`;
   $('#netChip').classList.toggle('on', Boolean(state.apiKey));
   $('#netChip').querySelector('span').textContent = state.apiKey ? 'REMOTE ENGINE' : 'LOCAL BRAIN';
 
@@ -523,9 +527,42 @@ function bindSettings() {
     state.voiceURI = '';
     saveState();
     paintGender();
+    orb?.setGender(state.gender);
     addMsg('sys', `Voice set to ${state.gender.toUpperCase()}`);
     tts.speak(`Voice calibrated. ${state.gender} voice online.`);
   });
+
+  const lookSeg = $('#lookSeg');
+  if (lookSeg) {
+    const paintLook = () => [...lookSeg.children].forEach((b) => b.classList.toggle('is-active', b.dataset.look === state.look));
+    paintLook();
+    lookSeg.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-look]');
+      if (!btn || btn.dataset.look === state.look) return;
+      state.look = btn.dataset.look;
+      saveState();
+      orb?.setLook(state.look);
+      paintLook();
+    });
+  }
+
+  const avatarGender = $('#avatarGender');
+  if (avatarGender) {
+    const paintAvatarGender = () =>
+      [...avatarGender.children].forEach((b) => b.classList.toggle('is-active', b.dataset.gender === state.gender));
+    paintAvatarGender();
+    avatarGender.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-gender]');
+      if (!btn || btn.dataset.gender === state.gender) return;
+      state.gender = btn.dataset.gender;
+      state.voiceURI = '';
+      saveState();
+      orb?.setGender(state.gender);
+      paintAvatarGender();
+      paintGender();
+      addMsg('sys', `Character and voice set to ${state.gender.toUpperCase()}`);
+    });
+  }
 
   $('#speakToggle').addEventListener('change', (e) => {
     state.speak = e.target.checked;
@@ -804,7 +841,15 @@ async function loadHeadlines() {
   try {
     items = await pcNews(3);
   } catch {
-    return;
+    items = [];
+  }
+  if (!items.length && cloud.ready) {
+    try {
+      const list = await cloud.news();
+      items = list.slice(0, 3).map((title) => ({ title: String(title), source: 'live feed' }));
+    } catch {
+      return;
+    }
   }
   if (!items.length) return;
   const cards = $$('#worldCards .wcard');
@@ -985,7 +1030,7 @@ function drawWires() {
 }
 
 function start() {
-  orb = new Nebula($('#orb'));
+  orb = new Avatar($('#orb'), { gender: state.gender, look: state.look });
   new Starfield($('#starfield'));
   new Globe($('#globe'));
   wave = createWave($('#wave'));
@@ -1039,6 +1084,23 @@ function start() {
   if (state.wake) syncWake();
   paintAware();
   paintDiag(telemetry.snapshot());
+
+  // cloud worker: streaming brain, voice, ears, news, images
+  cloud.detect().then((status) => {
+    if (!status) return;
+    const chip = $('#netChip');
+    if (chip) {
+      chip.classList.toggle('on', cloud.ready);
+      chip.querySelector('span').textContent = cloud.ready ? 'CLOUD WORKER' : 'LOCAL BRAIN';
+    }
+    if (cloud.ready && !state.apiKey) {
+      $('#statusLine').textContent = 'SYS · cloud worker';
+      const line = $('#engineState');
+      if (line) line.textContent = `Cloud worker connected (${cloud.info}) — brain, voice and ears run there.`;
+    }
+    addMsg('sys', cloud.ready ? `Cloud worker connected — ${cloud.info}.` : `Cloud worker online, but nothing is bound yet (${cloud.info}).`);
+    loadHeadlines();
+  });
 
   drawWires();
   setTimeout(drawWires, 120);
