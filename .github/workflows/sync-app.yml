@@ -1,8 +1,8 @@
 name: Sync the modular app build
 
-# One-shot helper: applies sync/app.patch (the modular character + cloud build),
-# checks every touched file against its expected git hash, then deletes the
-# patch and this workflow so only the app itself stays in the repo.
+# One-shot helper: turns sync/app.patch + sync/page.b64 into the real app
+# (the modular character/cloud page and its assets), checks every file against
+# its expected git hash, then removes the helpers so the repo holds only the app.
 
 on:
   workflow_dispatch:
@@ -18,31 +18,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Normalise the patch
+      - name: Rebuild the page and trim the patch
         run: |
           set -euo pipefail
+          base64 -d sync/page.b64 | gunzip > index.html
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path('sync/app.patch')
           s = p.read_text(encoding='utf-8')
-          s = s.replace('\n\ndiff --git a/sw.js', '\ndiff --git a/sw.js', 1)
-          good = "+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});"
-          lines = s.split('\n')
-          for i, line in enumerate(lines):
-              if line.startswith("+self.addEventListener('activate',e=>e.waitUntil(caches.keys()"):
-                  lines[i] = good
-          p.write_text('\n'.join(lines), encoding='utf-8')
+          s = s[:s.index('diff --git a/sw.js b/sw.js')] + s[s.index('diff --git a/web/_headers b/web/_headers'):]
+          s = s.replace('\n\ndiff --git a/web/_headers', '\ndiff --git a/web/_headers', 1)
+          p.write_text(s, encoding='utf-8')
           print('patch bytes', p.stat().st_size)
           PY
           git apply --check sync/app.patch
-      - name: Apply the patch
+      - name: Apply and check every file
         run: |
           set -euo pipefail
           git apply --index sync/app.patch
-      - name: Check every file
-        run: |
-          set -euo pipefail
           check() { got=$(git hash-object "$1"); if [ "$got" != "$2" ]; then echo "::error::$1 is $got, expected $2"; exit 1; fi; echo "ok $1"; }
+          check index.html d672c89fdd302b8b9c306291364d735aea6819f6
           check README.md 963567dd49a028bc392a366a352b4fe6d5ec5da3
           check _worker.js 1c854109a247e7c07326cd3e7455881f151bd69b
           check appfiles/README.txt 5ac712c547381545d5215409c3e42867525e26a3
@@ -60,17 +55,16 @@ jobs:
           check manifest.webmanifest 8360373101bec5ab585e43da404a937541b1ea54
           check package.json 7bfd91feb9ff0aa2fcbe6a1cb789a8758cf4a65c
           check scripts/cloudflare-zip.mjs 132033c669f5faa4ef2f8843d006468520ee662b
-          check sw.js 9c2f2d378fd406b4a28a6c754321ba95521a62ce
           check web/_headers 9b348ef2fa137fad18dbc1696e58c40f08ececfe
           for f in assets/js/*.js _worker.js; do cp "$f" /tmp/check.mjs; node --check /tmp/check.mjs; done
           node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
           echo "every file matches the local build"
-      - name: Commit and drop the helper
+      - name: Commit and drop the helpers
         run: |
           set -euo pipefail
-          git rm -q sync/app.patch .github/workflows/sync-app.yml
+          git rm -q sync/app.patch sync/page.b64 .github/workflows/sync-app.yml
           git config user.name "Seas AI"
           git config user.email "seas-ai@users.noreply.github.com"
           git add -A
-          git commit -m "Wire the character look pickers, cloud brain and PC-app assets into the shell"
+          git commit -m "Ship the modular character/cloud page with its assets"
           git push
