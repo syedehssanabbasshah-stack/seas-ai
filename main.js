@@ -188,8 +188,25 @@ async function serveFile(request) {
 /* Cloud first (so a Cloudflare deploy is what the app shows), bundled files as
    the fallback. The cache is cleared in cloud mode so a fresh deploy is never
    hidden behind a stale module. */
+/* A cloud build is only trusted once it publishes version.json — the marker the
+   live update loop reads. An older deployment without it is skipped, so the
+   bundled UI of this installer is shown instead of a stale page. */
+async function cloudBuildReady() {
+  if (!CLOUD_ENTRY) return false;
+  try {
+    const probe = new URL('version.json', CLOUD_ENTRY).toString();
+    const res = await net.fetch(probe, { headers: { 'cache-control': 'no-cache' } });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data && data.version);
+  } catch (error) {
+    console.error(`[seas] cloud build check failed: ${error?.message || error}`);
+    return false;
+  }
+}
+
 async function loadShell(win) {
-  if (CLOUD_ENTRY) {
+  if (CLOUD_ENTRY && (await cloudBuildReady())) {
     try {
       if (CLOUD.clearCache) await session.defaultSession.clearCache();
       await win.loadURL(CLOUD_ENTRY);
@@ -198,6 +215,8 @@ async function loadShell(win) {
     } catch (error) {
       console.error(`[seas] cloud UI unreachable, using bundled files: ${error?.message || error}`);
     }
+  } else if (CLOUD_ENTRY) {
+    console.log('[seas] cloud build has no version.json yet — using bundled files');
   }
   await win.loadURL(LOCAL_ENTRY);
 }
