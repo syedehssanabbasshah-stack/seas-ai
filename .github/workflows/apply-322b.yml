@@ -1,0 +1,40 @@
+name: apply 3.2.2 b
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-322b.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild the patch from the committed payload
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, re
+          text = open('.github/workflows/apply-322.yml', encoding='utf-8').read()
+          match = re.search(r'PATCH_B64:\s*\|(.*?)\n\s*run:\s*\|', text, re.S)
+          if not match:
+              raise SystemExit('payload block not found')
+          payload = ''.join(match.group(1).split())
+          data = gzip.decompress(base64.b64decode(payload))
+          open('/tmp/seas.patch', 'wb').write(data)
+          print('patch bytes', len(data))
+          PY
+          echo "6fd50dee5981f992157e24b4a3603805899cfeb7f13a24a4b6dfa7f40bb30391  /tmp/seas.patch" | sha256sum -c -
+      - name: Apply and push
+        run: |
+          set -euo pipefail
+          patch -p1 < /tmp/seas.patch
+          git status --short
+          git config user.name "seas-bot"
+          git config user.email "seas-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Seas AI 3.2.2: Seas branding, wired controls, live updates"
+          git push origin HEAD:main
