@@ -18,6 +18,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Normalise the patch
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('sync/app.patch')
+          s = p.read_text(encoding='utf-8')
+          s = s.replace('\n\ndiff --git a/sw.js', '\ndiff --git a/sw.js', 1)
+          good = "+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});"
+          lines = s.split('\n')
+          for i, line in enumerate(lines):
+              if line.startswith("+self.addEventListener('activate',e=>e.waitUntil(caches.keys()"):
+                  lines[i] = good
+          p.write_text('\n'.join(lines), encoding='utf-8')
+          print('patch bytes', p.stat().st_size)
+          PY
+          git apply --check sync/app.patch
       - name: Apply the patch
         run: |
           set -euo pipefail
