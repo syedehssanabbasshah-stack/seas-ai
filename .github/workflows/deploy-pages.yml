@@ -1,0 +1,53 @@
+name: Deploy the web build
+
+# Publishes dist-web to the Cloudflare Pages project. Add two repository
+# secrets first: CLOUDFLARE_API_TOKEN (Pages: Edit) and CLOUDFLARE_ACCOUNT_ID.
+# Without them the job stays green and only prints a notice.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "assets/**"
+      - "_worker.js"
+      - "sw.js"
+      - "manifest.webmanifest"
+      - "web/**"
+      - "appfiles/**"
+      - "scripts/web-build.mjs"
+      - "scripts/cloudflare-zip.mjs"
+      - "package.json"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the Cloudflare token
+        id: token
+        env:
+          CF_TOKEN: CLOUDFLARE_TOKEN_PLACEHOLDER
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo "::notice::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets, then run this workflow again."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the site
+        if: steps.token.outputs.ready == 'true'
+        run: node scripts/web-build.mjs
+      - name: Deploy to Cloudflare Pages
+        if: steps.token.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: CF_TOKEN_SECRET
+          CLOUDFLARE_ACCOUNT_ID: CF_ACCOUNT_SECRET
+        run: npx --yes wrangler@4 pages deploy dist-web --project-name seas-ai-agent --commit-dirty=true
