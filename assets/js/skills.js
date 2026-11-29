@@ -317,6 +317,29 @@ export const SKILLS = [
     },
   },
   {
+    id: 'schedule',
+    name: 'REMINDER',
+    desc: 'Remind me at a time',
+    re: /\b(?:remind me|alert me|yaad dilana|reminder)\b[^\n]*?\b(?:at|on)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b(.*)$/i,
+    run: (m, _t, ctx) => {
+      let h = parseInt(m[1], 10);
+      const mins = m[2] ? parseInt(m[2], 10) : 0;
+      const ap = (m[3] || '').toLowerCase();
+      if (ap === 'pm' && h < 12) h += 12;
+      if (ap === 'am' && h === 12) h = 0;
+      const tail = (m[4] || '').trim().replace(/^[,.:\s]+/, '');
+      if (h > 23 || mins > 59) return { reply: 'That time does not exist — give me something like “remind me at 5:30 pm”.' };
+      const when = new Date();
+      when.setHours(h, mins, 0, 0);
+      if (/\btomorrow\b/i.test(m[0]) || when.getTime() <= Date.now()) when.setDate(when.getDate() + 1);
+      const ms = when.getTime() - Date.now();
+      if (ms <= 0 || ms > 1000 * 60 * 60 * 48) return { reply: 'Give me a time in the next two days, like “remind me at 5:30 pm”.' };
+      const at = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      ctx?.timer?.(ms, tail || 'your reminder');
+      return { reply: `Noted. I will bring it up at ${at}${tail ? ` — ${tail}` : ''}.` };
+    },
+  },
+  {
     id: 'timer',
     name: 'TIMER',
     desc: 'Set a countdown',

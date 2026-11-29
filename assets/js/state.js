@@ -33,6 +33,22 @@ export const PERSONAS = {
       'Ayy, core is up. What is the plan, or are we just vibing today?',
     sign: '— SEAS AI',
   },
+  assistant: {
+    id: 'assistant',
+    label: 'ASSISTANT',
+    style: 'Professional, calm and brief. Answers the question first, then one useful follow-up. No filler.',
+    openers: ['Sure.', 'On it.', 'Done.', 'Here it is.'],
+    greeting: 'Ready when you are. What should I take care of?',
+    sign: '— SEAS AI',
+  },
+  listener: {
+    id: 'listener',
+    label: 'LISTENER',
+    style: 'Patient and warm, mostly listening. Reflects back what matters, asks one gentle question, never rushes.',
+    openers: ['I hear you.', 'That sounds heavy.', 'Okay — take your time.', 'Mm.'],
+    greeting: 'I am here. Nothing needs solving right now unless you want it to.',
+    sign: '— SEAS AI',
+  },
 };
 
 export const DEFAULTS = {
@@ -50,6 +66,10 @@ export const DEFAULTS = {
   elevenKey: '',
   elevenVoice: '',
   history: [],
+  assistantName: '',
+  userName: '',
+  memoryPaused: false,
+  zoom: 1,
 };
 
 function read() {
@@ -75,8 +95,20 @@ export function saveState() {
 }
 
 export function persona() {
-  return PERSONAS[state.persona] || PERSONAS.jarvis;
+  const base = PERSONAS[state.persona] || PERSONAS.jarvis;
+  const name = String(state.assistantName || '').trim();
+  if (!name) return base;
+  return { ...base, label: name.toUpperCase().slice(0, 14) };
 }
+
+/** The characters offered in Settings → Character. */
+export const PERSONA_LIST = [
+  { id: 'jarvis', label: 'JARVIS' },
+  { id: 'assistant', label: 'ASSISTANT' },
+  { id: 'mentor', label: 'MENTOR' },
+  { id: 'friend', label: 'BEST FRIEND' },
+  { id: 'listener', label: 'LISTENER' },
+];
 
 export function engineName() {
   return state.apiKey ? state.model || 'remote engine' : 'local core';

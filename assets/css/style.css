@@ -1273,3 +1273,16 @@ body.focus-layout .shell { grid-template-columns: minmax(0, 1fr) 368px; }
 .panel.voice.is-collapsed { align-self: start; }
 
 .float-pill.is-on { border-color: rgba(53, 240, 255, 0.55); color: #d8fbff; box-shadow: 0 0 0 1px rgba(53, 240, 255, 0.22) inset; }
+
+/* ───────────────── character picker & push-to-talk ───────────────── */
+
+.seg.wrap { flex-wrap: wrap; row-gap: 6px; }
+
+#personaSeg button { min-width: 72px; }
+#personaSeg button.is-active {
+  border-color: rgba(53, 240, 255, 0.6);
+  color: #d8fbff;
+  box-shadow: 0 0 0 1px rgba(53, 240, 255, 0.22) inset;
+}
+
+#pttChip.is-on b { background: #4dffa8; box-shadow: 0 0 8px rgba(77, 255, 168, 0.8); }

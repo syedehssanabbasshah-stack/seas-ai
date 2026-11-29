@@ -414,6 +414,34 @@
         </section>
 
         <section class="view" data-view="settings">
+          <h3 class="sub-head">CHARACTER</h3>
+          <p class="view-note">Who Seas is, and what it calls you. This changes the personality, the replies and the name on the orb.</p>
+          <div class="seg wrap" id="personaSeg">
+            <button type="button" data-persona="jarvis">JARVIS</button>
+            <button type="button" data-persona="assistant">ASSISTANT</button>
+            <button type="button" data-persona="mentor">MENTOR</button>
+            <button type="button" data-persona="friend">BEST FRIEND</button>
+            <button type="button" data-persona="listener">LISTENER</button>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="assistantName">Assistant name</label>
+              <input id="assistantName" placeholder="Seas" maxlength="14" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="userName">Call me</label>
+              <input id="userName" placeholder="Your name" maxlength="24" spellcheck="false" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label class="switch-row">
+              <input type="checkbox" id="pauseMemory" />
+              <i></i><span>Pause remembering</span>
+            </label>
+          </div>
+
           <h3 class="sub-head">VOICE</h3>
           <div class="field">
             <label>Voice</label>
@@ -509,6 +537,7 @@
   <div class="hidden-ui">
     <div class="chip" id="coreChip"><b></b><span>CORE ONLINE</span></div>
     <div class="chip" id="micChip"><b></b><span>MIC IDLE</span></div>
+    <div class="chip" id="pttChip"><b></b><span>HOLD ` TO TALK</span></div>
     <div class="chip" id="netChip"><b></b><span>LOCAL BRAIN</span></div>
     <span id="orbState">IDLE</span>
     <span id="orbLabel">SEAS</span>

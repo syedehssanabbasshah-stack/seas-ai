@@ -140,6 +140,7 @@ async function say(text, { ms = 0 } = {}) {
 }
 
 function remember(text) {
+  if (state.memoryPaused) return null;
   const found = extractMemory(text);
   if (!found) return null;
   const entry = addMemory(found.text, found.kind);
@@ -632,6 +633,105 @@ function bindSettings() {
   });
 }
 
+/* ───────────────────── character, names & remembering ───────────────────── */
+
+function paintPersona() {
+  $$('#personaSeg button').forEach((b) => b.classList.toggle('is-active', b.dataset.persona === state.persona));
+  const label = persona().label;
+  if (label) $('#orbLabel').textContent = label;
+}
+
+function bindCharacter() {
+  const seg = $('#personaSeg');
+  const nameInput = $('#assistantName');
+  const userInput = $('#userName');
+  const pause = $('#pauseMemory');
+  if (!seg || !nameInput || !userInput || !pause) return;
+
+  nameInput.value = state.assistantName || '';
+  userInput.value = state.userName || '';
+  pause.checked = Boolean(state.memoryPaused);
+  paintPersona();
+
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-persona]');
+    if (!btn || btn.dataset.persona === state.persona) return;
+    state.persona = btn.dataset.persona;
+    saveState();
+    paintPersona();
+    tts.cancel();
+    addMsg('sys', `Character set to ${btn.textContent.trim()} — ${persona().greeting}`);
+    tts.speak(persona().greeting);
+  });
+
+  const commitName = () => {
+    state.assistantName = nameInput.value.trim().slice(0, 14);
+    saveState();
+    paintPersona();
+    if (state.assistantName) addMsg('sys', `You can call me ${state.assistantName}.`);
+  };
+  nameInput.addEventListener('change', commitName);
+  nameInput.addEventListener('blur', commitName);
+
+  const commitUser = () => {
+    state.userName = userInput.value.trim();
+    saveState();
+    if (!state.userName) return;
+    addMemory(`Name: ${state.userName}`, 'manual');
+    refreshMemory();
+    addMsg('sys', `Noted — I will call you ${state.userName}.`);
+  };
+  userInput.addEventListener('change', commitUser);
+  userInput.addEventListener('blur', commitUser);
+
+  pause.addEventListener('change', (e) => {
+    state.memoryPaused = e.target.checked;
+    saveState();
+    addMsg(
+      'sys',
+      state.memoryPaused
+        ? 'Remembering paused — nothing new is stored until you switch it back on.'
+        : 'Remembering on again.'
+    );
+  });
+}
+
+/* ───────────────────── push-to-talk ───────────────────── */
+
+let pttDown = false;
+
+function pttStart() {
+  if (pttDown) return;
+  pttDown = true;
+  $('#pttChip')?.classList.add('is-on');
+  showView('chat');
+  if (!stt.active && !localMode) $('#micBtn').click();
+}
+
+function pttStop() {
+  if (!pttDown) return;
+  pttDown = false;
+  $('#pttChip')?.classList.remove('is-on');
+  if (localMode) stopLocalMic();
+  else if (stt.active) {
+    stt.stop();
+    $('#micBtn').classList.remove('is-live');
+    setOrb('idle');
+  }
+}
+
+function pttToggle() {
+  if (pttDown) pttStop();
+  else pttStart();
+}
+
+/* ───────────────────── interface scale ───────────────────── */
+
+function applyZoom() {
+  const z = Math.max(0.8, Math.min(1.6, Number(state.zoom) || 1));
+  document.documentElement.style.zoom = z === 1 ? '' : String(z);
+}
+
 /* ───────────────────── awerness switch ───────────────────── */
 
 function paintAware() {
@@ -974,7 +1074,36 @@ function bindComposer() {
       else openPalette();
       return;
     }
-    if (paletteOpen) return;
+    if (paletteOpen) {
+      if (e.key === 'Escape') closePalette();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '_', '0'].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === '0') state.zoom = 1;
+      else {
+        const step = e.key === '-' || e.key === '_' ? -0.1 : 0.1;
+        state.zoom = Math.max(0.8, Math.min(1.6, Number(state.zoom || 1) + step));
+      }
+      saveState();
+      applyZoom();
+      addMsg('sys', `Interface scale ${Math.round((Number(state.zoom) || 1) * 100)}% · Ctrl 0 resets.`);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      tts.cancel();
+      setOrb('idle');
+      $('#channel')?.classList.add('is-off');
+      return;
+    }
+    if (e.code === 'Backquote' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.repeat) return;
+      if (document.activeElement === $('#input') || document.activeElement === $('#paletteInput')) return;
+      e.preventDefault();
+      pttStart();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
       e.preventDefault();
       $('#micBtn').click();
@@ -985,6 +1114,14 @@ function bindComposer() {
       $('#input').focus();
     }
   });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Backquote' && !e.ctrlKey && !e.metaKey && !e.altKey) pttStop();
+  });
+
+  /* The PC app registers the same key globally: when the window is not focused it
+     arrives through this bridge as a start/stop toggle. */
+  window.seasDesktop?.onPushToTalk?.(pttToggle);
 }
 
 /* ───────────────────── start ───────────────────── */
@@ -1057,6 +1194,8 @@ function start() {
 
   bindWindowControls();
   bindExtras();
+  bindCharacter();
+  applyZoom();
   watchBuild();
   const refreshBtn = $('#worldRefresh') || $('.panel.world .ph-actions button[title="Refresh"]');
   refreshBtn?.addEventListener('click', loadHeadlines);

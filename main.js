@@ -6,7 +6,7 @@
    permission to the app origin.
    ══════════════════════════════════════════════ */
 
-const { app, BrowserWindow, ipcMain, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, net, protocol, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -221,6 +221,34 @@ async function loadShell(win) {
   await win.loadURL(LOCAL_ENTRY);
 }
 
+/* ───────────────────── push-to-talk ───────────────────── */
+
+let pttAccelerator = '';
+
+function registerPushToTalk() {
+  const accelerators = ['`', 'CommandOrControl+`', 'Alt+`'];
+  for (const accelerator of accelerators) {
+    try {
+      if (!globalShortcut.register(accelerator, () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (mainWindow.isFocused()) return; // the page handles it when it has focus
+        mainWindow.show();
+        mainWindow.webContents.send('ptt:toggle');
+      })) continue;
+    } catch {
+      continue;
+    }
+    pttAccelerator = accelerator;
+    console.log(`[seas] push-to-talk key: ${accelerator}`);
+    return;
+  }
+  console.log('[seas] push-to-talk key could not be registered');
+}
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+});
+
 /* ───────────────────── permissions ───────────────────── */
 
 function hardenSession() {
@@ -286,6 +314,8 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  /* Push-to-talk from any app: the key under Esc. While the window has focus the
+     page handles the key itself, so this only fires when another app is in front. */
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (isTrustedShellUrl(url)) return;
     event.preventDefault();
@@ -350,6 +380,7 @@ if (!app.requestSingleInstanceLock()) {
     app.setAppUserModelId('com.seas.ai');
     protocol.handle('app', serveFile);
     hardenSession();
+    registerPushToTalk();
     console.log(`[seas] UI source: ${CLOUD_ENTRY || 'bundled files'}`);
     createWindow();
 

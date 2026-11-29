@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld('seasDesktop', {
   pc: {
     run: (tool, args) => ipcRenderer.invoke('pc:tool', { tool, args }),
   },
+  /* Push-to-talk from any app reaches the page as a start/stop toggle. */
+  onPushToTalk: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on('ptt:toggle', handler);
+    return () => ipcRenderer.removeListener('ptt:toggle', handler);
+  },
   win: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),
