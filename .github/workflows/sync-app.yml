@@ -2,7 +2,7 @@ name: Sync the modular app build
 
 # One-shot helper: turns sync/app.patch + sync/page.b64 into the real app
 # (the modular character/cloud page and its assets), checks every file against
-# its expected git hash, then removes the helpers so the repo holds only the app.
+# its expected git hash, then commits the app and drops the helper files.
 
 on:
   workflow_dispatch:
@@ -59,10 +59,10 @@ jobs:
           for f in assets/js/*.js _worker.js; do cp "$f" /tmp/check.mjs; node --check /tmp/check.mjs; done
           node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
           echo "every file matches the local build"
-      - name: Commit and drop the helpers
+      - name: Commit and drop the helper files
         run: |
           set -euo pipefail
-          git rm -q sync/app.patch sync/page.b64 .github/workflows/sync-app.yml
+          git rm -q sync/app.patch sync/page.b64
           git config user.name "Seas AI"
           git config user.email "seas-ai@users.noreply.github.com"
           git add -A
