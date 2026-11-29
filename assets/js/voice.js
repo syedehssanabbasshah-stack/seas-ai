@@ -57,6 +57,96 @@ const ELEVEN_FEMALE = '21m00Tcm4TlvDq8ikWAM';
 let currentAudio = null;
 let speakGen = 0;
 
+/* ── lip-sync meter ──────────────────────────
+   The avatar reads voiceSync.level on every frame. While cloud or studio audio
+   plays the level comes from an analyser on that very audio element, so the
+   lips move exactly with the sound. The system voice cannot be analysed, so it
+   gets a speech-shaped envelope that starts with the utterance itself. */
+
+export const voiceSync = { level: 0, active: false };
+
+let audioCtx = null;
+let analyser = null;
+let srcNode = null;
+let waveData = null;
+let syncRaf = 0;
+
+const clampLevel = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
+
+function context() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      audioCtx = new AC();
+    } catch {
+      return null;
+    }
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function stopSync() {
+  cancelAnimationFrame(syncRaf);
+  syncRaf = 0;
+  try { srcNode?.disconnect(); } catch { /* noop */ }
+  try { analyser?.disconnect(); } catch { /* noop */ }
+  srcNode = null;
+  analyser = null;
+  waveData = null;
+  voiceSync.level = 0;
+  voiceSync.active = false;
+}
+
+function startAudioSync(el) {
+  stopSync();
+  const ctx = context();
+  if (!ctx) return;
+  try {
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.6;
+    srcNode = ctx.createMediaElementSource(el);
+    srcNode.connect(analyser);
+    analyser.connect(ctx.destination);
+    waveData = new Uint8Array(analyser.fftSize);
+    voiceSync.active = true;
+    const tick = () => {
+      if (!analyser || !voiceSync.active) return;
+      analyser.getByteTimeDomainData(waveData);
+      let sum = 0;
+      let peak = 0;
+      for (let i = 0; i < waveData.length; i++) {
+        const v = (waveData[i] - 128) / 128;
+        sum += v * v;
+        const a = Math.abs(v);
+        if (a > peak) peak = a;
+      }
+      const rms = Math.sqrt(sum / waveData.length);
+      voiceSync.level = clampLevel(Math.max(rms * 3.6, peak * 0.85));
+      syncRaf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch {
+    stopSync();
+  }
+}
+
+function startSystemSync() {
+  stopSync();
+  voiceSync.active = true;
+  const t0 = performance.now();
+  const tick = () => {
+    if (!voiceSync.active) return;
+    const t = (performance.now() - t0) / 1000;
+    const syl = Math.abs(Math.sin(t * 8.6)) * 0.5 + Math.abs(Math.sin(t * 3.7 + 1.1)) * 0.3;
+    voiceSync.level = clampLevel(0.22 + syl);
+    syncRaf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
 export const tts = {
   supported: Boolean(synth),
   speaking: false,
@@ -64,6 +154,7 @@ export const tts = {
 
   cancel() {
     speakGen++;
+    stopSync();
     if (currentAudio) {
       try { currentAudio.pause(); currentAudio.src = ''; } catch { /* noop */ }
       currentAudio = null;
@@ -119,6 +210,7 @@ export const tts = {
           if (done) return;
           done = true;
           this.speaking = false;
+          stopSync();
           currentAudio = null;
           URL.revokeObjectURL(url);
           onEnd?.();
@@ -126,6 +218,7 @@ export const tts = {
         };
         el.onplay = () => {
           this.speaking = true;
+          startAudioSync(el);
           onStart?.();
         };
         el.onended = finish;
@@ -175,6 +268,7 @@ export const tts = {
               if (done) return;
               done = true;
               this.speaking = false;
+              stopSync();
               currentAudio = null;
               URL.revokeObjectURL(url);
               onEnd?.();
@@ -182,6 +276,7 @@ export const tts = {
             };
             audio.onplay = () => {
               this.speaking = true;
+              startAudioSync(audio);
               onStart?.();
             };
             audio.onended = finish;
@@ -218,12 +313,14 @@ export const tts = {
         if (done) return;
         done = true;
         this.speaking = false;
+        stopSync();
         onEnd?.();
         resolve();
       };
 
       u.onstart = () => {
         this.speaking = true;
+        startSystemSync();
         onStart?.();
       };
       u.onend = finish;

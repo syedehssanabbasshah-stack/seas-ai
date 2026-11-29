@@ -7,6 +7,8 @@
    eye tracking, listening and thinking cues.
    ══════════════════════════════════════════════ */
 
+import { voiceSync } from './voice.js';
+
 const TAU = Math.PI * 2;
 const rnd = Math.random;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -1035,62 +1037,95 @@ export class Avatar {
     g.restore();
   }
 
-  drawCharHeadset(g, acc, glow, H) {
+  /* headset — the band hugs the skull, the cups cover the ears, the boom
+     reaches the mouth, so it reads as a worn headset from every angle */
+  drawCharHeadset(g, acc, glow, dy = 0) {
     g.save();
-    const l = this.headMap(H, -56, -30);
-    const m = this.headMap(H, 0, -196);
-    const r = this.headMap(H, 56, -30);
-    g.lineCap = 'round';
-    g.strokeStyle = '#161d2e';
-    g.lineWidth = 6;
-    g.beginPath();
-    g.moveTo(l[0], l[1]);
-    g.quadraticCurveTo(m[0], m[1] - 6, r[0], r[1]);
-    g.stroke();
-    g.strokeStyle = hexA(acc, 0.85);
-    g.lineWidth = 1.6;
-    g.stroke();
+    g.globalCompositeOperation = 'source-over';
+    g.translate(0, dy);
+    const cy = -4;
+    const rx = 62;
+    const ry = 84;
 
+    // halo behind the set so it reads against dark hair
     for (const sx of [-1, 1]) {
-      const p = this.headMap(H, sx * 58, -22);
-      const gr = g.createRadialGradient(p[0], p[1], 2, p[0], p[1], 27);
-      gr.addColorStop(0, hexA(acc, 0.3 + glow * 0.45));
-      gr.addColorStop(1, hexA(acc, 0));
-      g.fillStyle = gr;
-      this.ell(g, p[0], p[1], 24, 24);
-      g.fill();
-      g.fillStyle = '#101728';
-      g.strokeStyle = hexA(acc, 0.95);
-      g.lineWidth = 2.8;
-      this.ell(g, p[0], p[1], 11.5, 15.5, H.a);
-      g.fill();
-      g.stroke();
-      g.fillStyle = '#0a1020';
-      this.ell(g, p[0], p[1], 7, 10, H.a);
-      g.fill();
-      g.fillStyle = hexA(acc, 0.65 + glow * 0.35);
-      this.ell(g, p[0], p[1], 3.4, 5.2, H.a);
-      g.fill();
-      g.fillStyle = 'rgba(255,255,255,.35)';
-      this.ell(g, p[0] - 3, p[1] - 5, 1.6, 2.4, H.a);
+      const hg = g.createRadialGradient(sx * rx, cy + 2, 2, sx * rx, cy + 2, 30);
+      hg.addColorStop(0, hexA(acc, 0.2 + glow * 0.3));
+      hg.addColorStop(1, hexA(acc, 0));
+      g.fillStyle = hg;
+      this.ell(g, sx * rx, cy + 2, 28, 30);
       g.fill();
     }
 
-    const m0 = this.headMap(H, -58, -18);
-    const m1 = this.headMap(H, -8, 44);
-    g.strokeStyle = '#161d2e';
-    g.lineWidth = 2.8;
+    // headband over the top of the head
+    const band = () => {
+      g.beginPath();
+      g.ellipse(0, cy, rx, ry, 0, Math.PI * 1.04, Math.PI * 1.96);
+    };
+    g.lineCap = 'round';
+    g.strokeStyle = '#141b2b';
+    g.lineWidth = 9;
+    band();
+    g.stroke();
+    g.strokeStyle = hexA(acc, 0.92);
+    g.lineWidth = 2.1;
+    band();
+    g.stroke();
+
+    // padded inner band
+    g.strokeStyle = 'rgba(9,13,22,.92)';
+    g.lineWidth = 4;
     g.beginPath();
-    g.moveTo(m0[0], m0[1]);
-    g.quadraticCurveTo(m0[0] + 14, m1[1] - 22, m1[0], m1[1]);
+    g.ellipse(0, cy, rx - 6, ry - 6, 0, Math.PI * 1.08, Math.PI * 1.92);
+    g.stroke();
+
+    for (const sx of [-1, 1]) {
+      // slider between band and cup
+      g.strokeStyle = '#141b2b';
+      g.lineWidth = 6.5;
+      g.beginPath();
+      g.moveTo(sx * (rx - 1), cy - 34);
+      g.lineTo(sx * (rx - 1), cy + 4);
+      g.stroke();
+      g.strokeStyle = hexA(acc, 0.65);
+      g.lineWidth = 1.3;
+      g.stroke();
+
+      // ear cup
+      g.fillStyle = '#101728';
+      g.strokeStyle = hexA(acc, 0.95);
+      g.lineWidth = 3;
+      this.ell(g, sx * (rx + 1), cy + 2, 16.5, 23.5, 0);
+      g.fill();
+      g.stroke();
+
+      g.fillStyle = '#0a1020';
+      this.ell(g, sx * (rx + 1), cy + 2, 11, 17, 0);
+      g.fill();
+
+      g.fillStyle = hexA(acc, 0.5 + glow * 0.45);
+      this.ell(g, sx * (rx + 1), cy + 2, 5, 9, 0);
+      g.fill();
+
+      g.fillStyle = 'rgba(255,255,255,.42)';
+      this.ell(g, sx * (rx + 1) - 4.5, cy - 6, 2, 3.6, 0);
+      g.fill();
+    }
+
+    // boom mic to the corner of the mouth
+    g.strokeStyle = '#141b2b';
+    g.lineWidth = 3.4;
+    g.beginPath();
+    g.moveTo(-(rx + 1), cy + 16);
+    g.quadraticCurveTo(-52, cy + 46, -17, cy + 47);
     g.stroke();
     g.strokeStyle = hexA(acc, 0.7);
-    g.lineWidth = 1.2;
+    g.lineWidth = 1.3;
     g.stroke();
     g.fillStyle = '#101728';
-    g.strokeStyle = hexA(acc, 0.8);
-    g.lineWidth = 1.6;
-    this.ell(g, m1[0], m1[1], 4.6, 3.4, H.a);
+    g.strokeStyle = hexA(acc, 0.85);
+    g.lineWidth = 1.7;
+    this.ell(g, -15, cy + 47, 5.6, 4.2, 0);
     g.fill();
     g.stroke();
     g.restore();
@@ -1446,9 +1481,51 @@ export class Avatar {
         g.stroke();
       }
     }
+    this.drawHoloHeadset(g, pal, k, glow);
+
     g.fillStyle = 'rgba(255,255,255,.05)';
     const off = (t * 26) % 7;
     for (let y = -110 + off; y < 300; y += 7) g.fillRect(-190, y, 380, 1);
+    g.restore();
+  }
+
+  /* wireframe headset for the hologram look */
+  drawHoloHeadset(g, pal, k, glow) {
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.lineCap = 'round';
+    const band = () => {
+      g.beginPath();
+      g.ellipse(0, -4, 62, 84, 0, Math.PI * 1.04, Math.PI * 1.96);
+    };
+    this.glowStroke(g, band, pal, k * 1.15, 1.3);
+    g.setLineDash([7, 7]);
+    g.lineDashOffset = -performance.now() * 0.02;
+    g.strokeStyle = 'rgba(255,255,255,.72)';
+    g.lineWidth = 1.4;
+    band();
+    g.stroke();
+    g.setLineDash([]);
+    for (const sx of [-1, 1]) {
+      this.glowStroke(g, () => {
+        g.beginPath();
+        g.ellipse(sx * 64, 0, 17, 24, 0, 0, TAU);
+      }, pal, k * 1.05, 1.2);
+      g.strokeStyle = hexA(pal.mid, 0.5 + glow * 0.3);
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.ellipse(sx * 64, 0, 11, 17, 0, 0, TAU);
+      g.stroke();
+    }
+    this.glowStroke(g, () => {
+      g.beginPath();
+      g.moveTo(-64, 18);
+      g.quadraticCurveTo(-58, 40, -30, 42);
+    }, pal, k * 0.9, 0.9);
+    g.fillStyle = hexA(pal.glow, 0.9);
+    g.beginPath();
+    g.arc(-28, 42, 3.4, 0, TAU);
+    g.fill();
     g.restore();
   }
 
@@ -1586,6 +1663,8 @@ export class Avatar {
       g.arc(0, 4, 90 + u * 90, 0, TAU);
       g.stroke();
     }
+    this.drawCharHeadset(g, acc, glow, breath);
+
     g.globalCompositeOperation = 'source-over';
     g.restore();
   }
@@ -1688,7 +1767,10 @@ export class Avatar {
       if (!Number.isFinite(this.sm[key])) this.sm[key] = 0;
       this.sm[key] = lerp(this.sm[key], T[key], key === 'gx' || key === 'gy' ? 1 - Math.pow(0.002, dt) : k * 0.7);
     }
-    const mouthTarget = sp ? this.env * (0.5 + 0.5 * Math.abs(Math.sin(t * 3))) : 0;
+    /* the mouth is driven by the audio that is actually playing, so the lips
+       start and stop with the voice instead of running ahead of the sound */
+    const voiceLevel = clamp(voiceSync.level, 0, 1);
+    const mouthTarget = sp && voiceSync.active ? clamp(voiceLevel * 1.35, 0, 1) : 0;
     this.sm.mouth = lerp(this.sm.mouth, mouthTarget, 1 - Math.pow(0.00002, dt));
 
     this.blinkAt -= dt;
@@ -1814,10 +1896,9 @@ export class Avatar {
     this.drawEye(g, L, 1, P, acc, female);
     this.drawMouth(g, L, P, female);
     this.drawCharHairFront(g, L, female, t);
-    g.restore();
-
     // the headset sits on the head, over the hair
-    this.drawCharHeadset(g, acc, glow, H);
+    this.drawCharHeadset(g, acc, glow);
+    g.restore();
 
     // thinking bubbles / listening waves
     if (th) {
