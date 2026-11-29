@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to release, e.g. v3.2.0
+        description: Tag to release, e.g. v3.2.1
         required: true
 
 permissions:
@@ -14,8 +14,14 @@ permissions:
 
 jobs:
   windows:
-    name: Windows .exe (NSIS)
+    name: Windows .exe (NSIS, signed)
     runs-on: windows-latest
+    # electron-builder signs "Seas AI.exe" and the NSIS installer with this
+    # certificate. Set the secrets in Settings -> Secrets and variables ->
+    # Actions; how to get a certificate is in docs/code-signing.md.
+    env:
+      CSC_LINK: ${{ secrets.WIN_CSC_LINK || secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD || secrets.CSC_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,14 +33,66 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
       - run: npm install --no-audit --no-fund
-      # Signs Seas AI.exe and the installer once CSC_LINK / CSC_KEY_PASSWORD
-      # secrets exist (docs/windows-notes.md). Unsigned builds still work,
-      # except on Windows 11 Smart App Control.
+      # Fail before the 2-minute build when signing is required but the
+      # certificate is missing; warn when signing is not set up yet.
+      - name: Check code signing certificate
+        id: cert
+        shell: bash
+        env:
+          REQUIRE_SIGNING: ${{ vars.REQUIRE_CODE_SIGNING }}
+        run: |
+          if [ -n "$CSC_LINK" ] && [ -n "$CSC_KEY_PASSWORD" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Signing certificate found: exe files will be Authenticode-signed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No signing certificate secret: the .exe files are unsigned and Windows 11 Smart App Control blocks them. See docs/code-signing.md."
+            {
+              echo "### Unsigned build"
+              echo ""
+              echo "No certificate secret is configured, so the .exe files are unsigned and Windows 11 Smart App Control will block them. Setup: [docs/code-signing.md](../blob/main/docs/code-signing.md)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$REQUIRE_SIGNING" = "true" ]; then
+              echo "::error::REQUIRE_CODE_SIGNING=true but CSC_LINK / CSC_KEY_PASSWORD are not set."
+              exit 1
+            fi
+          fi
       - name: Build installer
         run: npm run dist:win
+      # Never ship a build that claims to be signed but is not: check every
+      # .exe (app, uninstaller, installer) and record the result on the run.
+      - name: Verify Authenticode signature
+        shell: pwsh
         env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          SIGNED: ${{ steps.cert.outputs.signed }}
+        run: |
+          $files = @(Get-ChildItem dist -Filter *.exe -Recurse -File)
+          if ($files.Count -eq 0) { Write-Error "No .exe was produced"; exit 1 }
+          $rows = foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $f.FullName
+            $cert = $sig.SignerCertificate
+            $publisher = '-'
+            $thumbprint = '-'
+            if ($cert) {
+              $publisher = $cert.GetNameInfo('SimpleName', $false)
+              $thumbprint = $cert.Thumbprint
+            }
+            [pscustomobject]@{
+              File = $f.Name
+              Status = "$($sig.Status)"
+              Publisher = $publisher
+              Thumbprint = $thumbprint
+            }
+          }
+          $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          $table = @("| File | Signature | Publisher |", "| --- | --- | --- |")
+          $table += $rows | ForEach-Object { "| ``$($_.File)`` | $($_.Status) | $($_.Publisher) |" }
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $table
+          $bad = @($rows | Where-Object { $_.Status -ne 'Valid' })
+          if ($env:SIGNED -eq 'true' -and $bad.Count -gt 0) {
+            Write-Error ("A certificate was configured but these files are not validly signed (needs the full chain and a timestamp): " + ($bad.File -join ', '))
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
