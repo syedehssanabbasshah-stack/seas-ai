@@ -1,11 +1,11 @@
-/* ════════════════════════════════════════════
+/* ══════════════════════════════════════════════
    local-stt.js — on-device speech-to-text
    Used when the browser/Electron cloud recognizer
    is unavailable. Records with MediaRecorder and
    transcribes with Whisper tiny (transformers.js)
    inside this device; the model is cached after
    the first download.
-   ════════════════════════════════════════════ */
+   ══════════════════════════════════════════════ */
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/+esm';
 const MODEL = 'Xenova/whisper-tiny.en';

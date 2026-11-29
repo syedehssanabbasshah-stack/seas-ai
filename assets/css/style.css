@@ -1214,3 +1214,44 @@ body.is-desktop .win-btns button.is-max { color: var(--cyan); background: #10192
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* ─────────── character look + gender pickers (core panel) ─────────── */
+
+.orb-panel .looks {
+  position: absolute;
+  top: 10px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+}
+
+#lookSeg { left: 10px; }
+#avatarGender { right: 10px; }
+
+.orb-panel .looks button {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--dim);
+  background: rgba(8, 14, 20, 0.72);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+}
+
+.orb-panel .looks button:hover { color: var(--txt); border-color: var(--line-2); }
+
+.orb-panel .looks button.is-active {
+  color: #061218;
+  background: var(--cyan-2);
+  border-color: var(--cyan-2);
+}
+
+@media (max-width: 620px) {
+  .orb-panel .looks button {
+    font-size: 8px;
+    padding: 3px 6px;
+    letter-spacing: 0.06em;
+  }
+  #avatarGender { top: 34px; }
+}

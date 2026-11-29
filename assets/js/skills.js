@@ -6,6 +6,7 @@
 import { addMemory, searchMemories, listMemories, wipeMemories } from './memory.js';
 import { state } from './state.js';
 import { isDesktop, pcRun, pcNews } from './desktop.js';
+import { cloud } from './cloud.js';
 
 const TODO_KEY = 'stonic.todos.v1';
 
@@ -425,6 +426,20 @@ export const SKILLS = [
     desc: 'Search the web and read it',
     re: /^(?:research|web research|look up online|read about|search (?:the )?(?:web|internet) (?:for )?)\s*(.{2,160})$/i,
     run: async (m) => {
+      if (cloud.ready) {
+        try {
+          const res = await cloud.search(m[1]);
+          const hits = (res?.hits || res?.results || []).slice(0, 4);
+          if (hits.length) {
+            const lines = hits
+              .map((hit, i) => `${i + 1}. ${hit.title || hit.name || hit.url} — ${String(hit.snippet || hit.description || '').slice(0, 160)} (${hit.url || ''})`)
+              .join('\n');
+            return { reply: `Research on “${m[1]}”:\n${lines}`, url: hits[0].url };
+          }
+        } catch {
+          /* worker search unavailable: fall through to the desktop research tool */
+        }
+      }
       if (!isDesktop()) return null;
       const result = await pcRun('research', { query: m[1] });
       if (!result.hits.length) return null;
@@ -612,11 +627,41 @@ export const SKILLS = [
     },
   },
   {
+    id: 'image',
+    name: 'IMAGE',
+    desc: 'Draw a picture from a prompt',
+    re: /^(?:draw|paint|generate (?:an? )?image(?: of)?|make (?:an? )?(?:image|picture|logo|poster) (?:of|for)?)\s*(.{2,200})$/i,
+    run: async (m) => {
+      const prompt = m[1].trim();
+      if (!cloud.ready) {
+        return {
+          reply: 'Image generation runs on the cloud worker. Publish the Pages build with a Workers AI binding and I can draw it here.',
+        };
+      }
+      try {
+        const img = await cloud.image(prompt);
+        return { reply: `Here is “${prompt.slice(0, 60)}”.`, image: img.data, mime: img.mime };
+      } catch (err) {
+        return { reply: `The image engine refused: ${err?.message || err}` };
+      }
+    },
+  },
+  {
     id: 'news',
     name: 'NEWS',
     desc: "Today's headlines",
     re: /\b(?:news|headlines|khabar(?:ein)?|akhbar)\b/i,
     run: async () => {
+      if (cloud.ready) {
+        try {
+          const items = await cloud.news();
+          if (items.length) {
+            return { reply: `Right now:\n${items.slice(0, 6).map((t, i) => `${i + 1}. ${t}`).join('\n')}` };
+          }
+        } catch {
+          /* worker news unavailable: use the desktop feed */
+        }
+      }
       if (!isDesktop()) return null;
       const items = await pcNews(6);
       if (!items.length) return null;

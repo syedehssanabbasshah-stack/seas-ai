@@ -1,8 +1,8 @@
-/* ════════════════════════════════════════════
+/* ══════════════════════════════════════════════
    agents.js — Agent Town
    A local, on-device multi-agent simulation:
    agents walk the grid, accept a task, work and report.
-   ════════════════════════════════════════════ */
+   ══════════════════════════════════════════════ */
 
 const PIXELS = [
   '..####..',

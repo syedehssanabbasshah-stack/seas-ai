@@ -19,6 +19,7 @@ Files
   index.html           the app
   server.js            tiny local server (static files + /api proxy)
   config.json          cloud_url = your website; optional access code / API keys
+  icon-192.png ...     app icons
   sw.js                offline cache
 
 Nothing is uploaded from this folder. The AI runs on your website (Cloudflare),

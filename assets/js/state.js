@@ -41,6 +41,7 @@ export const DEFAULTS = {
   rate: 1,
   pitch: 1,
   gender: 'male',
+  look: 'holo',
   voiceURI: '',
   baseUrl: 'https://api.openai.com/v1',
   model: 'gpt-4o-mini',

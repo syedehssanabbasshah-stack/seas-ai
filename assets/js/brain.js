@@ -9,6 +9,7 @@ import { state, persona } from './state.js';
 import { runSkill } from './skills.js';
 import { searchMemories, listMemories } from './memory.js';
 import { isDesktop } from './desktop.js';
+import { cloud } from './cloud.js';
 
 let engineNoteShown = false;
 
@@ -208,6 +209,22 @@ export async function respond(text, ctx = {}) {
   const skill = await runSkill(text, ctx);
   if (skill) {
     return { ...skill, ms: Math.round(performance.now() - t0), source: 'skill' };
+  }
+
+  if (cloud.ready) {
+    try {
+      const { text: reply } = await cloud.brain([
+        { role: 'system', content: systemPrompt() },
+        ...(ctx.history || [])
+          .slice(-12)
+          .filter((m) => m.role === 'user' || m.role === 'assistant')
+          .map((m) => ({ role: m.role, content: m.text })),
+        { role: 'user', content: text },
+      ]);
+      if (reply) return { reply, ms: Math.round(performance.now() - t0), source: 'cloud' };
+    } catch {
+      /* the worker refused or is out of quota: use the configured engine instead */
+    }
   }
 
   if (state.apiKey) {

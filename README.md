@@ -108,8 +108,24 @@ Or unzip the release's Cloudflare zip and use **Create deployment → Upload ass
 does not accept a zip directly: unzip it first.
 
 > The page itself is one large `index.html`. If you edit it on the live site, the
-> **Sync the web app page** workflow (*Run workflow*) copies the published page back into the repo,
-> so the installers and the Pages build keep the same file.
+> **Sync the web app page** workflow (`Sync the web app page` → *Run workflow*) copies the published
+> page back into the repo, so the installers and the Pages build keep the same file.
+
+## The character
+
+The core panel draws a real character, not an icon. Pick **FEMALE** or **MALE** in the panel, and switch
+between three looks:
+
+| Look | What it is |
+| --- | --- |
+| **HOLO** | light-line hologram — violet and pink for the female, ice blue for the male |
+| **CHARACTER** | the anime figure: hair with strand physics, catch-lights in the eyes, headset, blush |
+| **DOTS** | the same face as a cloud of light points |
+
+Hair swings on a wind simulation, the body breathes, the eyes follow the pointer, blinking is random, and
+the mouth is driven by the speech envelope while the voice talks — listening draws sound waves, thinking
+draws dots. All of it lives in `assets/js/avatar.js`; the choice is kept in `state.look` and `state.gender`,
+and the gender also picks the voice (male `Charon`, female `Kore` on the cloud voice).
 
 ## What the character can do
 

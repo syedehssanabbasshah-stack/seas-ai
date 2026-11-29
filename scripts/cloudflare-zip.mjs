@@ -1,6 +1,6 @@
 /* Packs dist-web/ into one downloadable zip — the folder Cloudflare Pages needs
-   (index.html, _worker.js, sw.js, appfiles). Drag the unzipped folder into Pages,
-   or run `npx wrangler pages deploy dist-web`. No dependencies. */
+   (index.html, _worker.js, sw.js, icons, appfiles). Drag the unzipped folder into
+   Pages, or run `npx wrangler pages deploy dist-web`. No dependencies. */
 
 import { readFileSync, readdirSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';

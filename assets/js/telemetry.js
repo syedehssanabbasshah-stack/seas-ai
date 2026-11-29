@@ -1,7 +1,7 @@
-/* ════════════════════════════════════════════
+/* ══════════════════════════════════════════════
    telemetry.js — real device telemetry for the HUD
    frame pacing · js heap · network round trip
-   ════════════════════════════════════════════ */
+   ══════════════════════════════════════════════ */
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const MB = 1024 * 1024;

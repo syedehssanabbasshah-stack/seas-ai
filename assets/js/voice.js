@@ -1,8 +1,9 @@
-/* ════════════════════════════════════════════
+/* ══════════════════════════════════════════════
    voice.js — speech out (TTS) + speech in (STT)
-   ════════════════════════════════════════════ */
+   ══════════════════════════════════════════════ */
 
 import { state } from './state.js';
+import { cloud, pcmToWav } from './cloud.js';
 
 const synth = window.speechSynthesis || null;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -80,6 +81,9 @@ export const tts = {
       .replace(/\s+/g, ' ')
       .trim();
     if (!clean || !state.speak) return Promise.resolve();
+    if (cloud.ready && !state.elevenKey) {
+      return this.speakCloud(clean, { onStart, onEnd }).catch(() => this.speakSystem(clean, { onStart, onEnd }));
+    }
     if (state.elevenKey) {
       return this.speakEleven(clean, { onStart, onEnd }).catch((err) => {
         this.speaking = false;
@@ -89,6 +93,52 @@ export const tts = {
       });
     }
     return this.speakSystem(clean, { onStart, onEnd });
+  },
+
+  /** Cloud voice: the worker returns base64 PCM (24 kHz) with a Gemini voice. */
+  speakCloud(text, { onStart, onEnd } = {}) {
+    const gen = speakGen;
+    return cloud.tts(text, state.gender === 'male').then(({ audio, mime }) => {
+      if (gen !== speakGen) return Promise.resolve();
+      const type = String(mime || '');
+      let url;
+      if (/pcm|l16/i.test(type)) {
+        const rate = Number((/rate=(\d+)/i.exec(type) || [])[1]) || 24000;
+        url = URL.createObjectURL(pcmToWav(audio, rate));
+      } else {
+        const binary = atob(audio);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        url = URL.createObjectURL(new Blob([bytes], { type: type || 'audio/wav' }));
+      }
+      return new Promise((resolve, reject) => {
+        const el = new Audio(url);
+        currentAudio = el;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          this.speaking = false;
+          currentAudio = null;
+          URL.revokeObjectURL(url);
+          onEnd?.();
+          resolve();
+        };
+        el.onplay = () => {
+          this.speaking = true;
+          onStart?.();
+        };
+        el.onended = finish;
+        el.onerror = () => {
+          finish();
+          reject(new Error('cloud audio failed'));
+        };
+        el.play().catch((err) => {
+          finish();
+          reject(err);
+        });
+      });
+    });
   },
 
   speakEleven(text, { onStart, onEnd } = {}) {
