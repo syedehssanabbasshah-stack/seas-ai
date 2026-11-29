@@ -1056,6 +1056,8 @@ function start() {
   };
 
   bindWindowControls();
+  bindExtras();
+  watchBuild();
   const refreshBtn = $('#worldRefresh') || $('.panel.world .ph-actions button[title="Refresh"]');
   refreshBtn?.addEventListener('click', loadHeadlines);
   if (window.seasDesktop?.pc) loadHeadlines();
@@ -1121,6 +1123,137 @@ function start() {
     addMsg('ai', line);
     say(line);
   }, 30000);
+}
+
+/* ───────────────────── menu, panels & floating mode ───────────────────── */
+
+function bindExtras() {
+  const [feedbackBtn, billingBtn, supportBtn] = $$('.tb-menu button');
+
+  feedbackBtn?.addEventListener('click', () => {
+    showView('chat');
+    const input = $('#input');
+    input.value = 'Feedback: ';
+    input.focus();
+    autosize(input);
+  });
+
+  billingBtn?.addEventListener('click', () =>
+    addMsg('sys', 'Seas AI is free — there is no billing attached to this copy.')
+  );
+
+  supportBtn?.addEventListener('click', () => {
+    addMsg('sys', 'Support: the README covers setup and keys. Ctrl K opens the console, Ctrl M starts listening.');
+    window.open('https://github.com/syedehssanabbasshah-stack/seas-ai#readme', '_blank', 'noopener');
+  });
+
+  const floatBtn = $('.float-pill');
+  const topApi = window.seasDesktop?.win?.setAlwaysOnTop;
+  floatBtn?.addEventListener('click', async () => {
+    if (!topApi) {
+      addMsg('sys', 'Floating mode pins the window above other apps — that needs the Seas AI PC app.');
+      return;
+    }
+    const next = !floatBtn.classList.contains('is-on');
+    try {
+      const on = await topApi(next);
+      floatBtn.classList.toggle('is-on', Boolean(on));
+      addMsg('sys', on ? 'Floating mode on — this window stays above other apps.' : 'Floating mode off.');
+    } catch (err) {
+      addMsg('sys', `Floating mode failed: ${err?.message || err}`);
+    }
+  });
+
+  const fullscreen = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+      return;
+    }
+    const pending = document.documentElement.requestFullscreen?.();
+    if (pending?.catch) pending.catch(() => window.seasDesktop?.win?.maximize?.());
+  };
+  $$('.panel .ph-actions button[title="Expand"]').forEach((b) => b.addEventListener('click', fullscreen));
+
+  const voicePanel = $('#voicePanel');
+  $('.voice .ph-actions button[title="Collapse"]')?.addEventListener('click', () => {
+    voicePanel?.classList.toggle('is-collapsed');
+    setTimeout(drawWires, 80);
+  });
+
+  $('.voice .ph-actions button[title="Layout"]')?.addEventListener('click', () => {
+    const on = document.body.classList.toggle('focus-layout');
+    addMsg('sys', on ? 'Focus layout — the world panel is hidden.' : 'Full layout restored.');
+    setTimeout(drawWires, 80);
+  });
+
+  $('.voice .ph-actions button[title="New"]')?.addEventListener('click', () => {
+    $('#clearChat').click();
+    showView('chat');
+  });
+
+  $('.composer .composer-ic[title="Attach"]')?.addEventListener('click', () => {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.txt,.md,.json,.csv,.log,.js,.ts,.py,.html,.css';
+    picker.addEventListener('change', async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      if (file.size > 200 * 1024) {
+        addMsg('sys', `${file.name} is larger than 200 KB — attach a smaller file.`);
+        return;
+      }
+      const text = await file.text();
+      const box = $('#input');
+      box.value = `${box.value}${box.value ? '\n\n' : ''}[${file.name}]\n${text.slice(0, 12000)}`;
+      autosize(box);
+      box.focus();
+      addMsg('sys', `${file.name} attached — ${Math.max(1, Math.round(file.size / 1024))} KB in the composer.`);
+    });
+    picker.click();
+  });
+
+  const hubTabs = $$('.hub-tabs button');
+  hubTabs.forEach((btn, i) =>
+    btn.addEventListener('click', () => {
+      hubTabs.forEach((b) => b.classList.toggle('is-active', b === btn));
+      $('#hubBlueprint')?.classList.toggle('is-hidden', i !== 0);
+      $('#hubGesture')?.classList.toggle('is-hidden', i === 0);
+    })
+  );
+}
+
+/* ───────────────────── live updates from the published build ─────────────────────
+   version.json is written by the web build. Whenever the Cloudflare Pages
+   deployment changes, the desktop app and the site reload into the new files
+   by themselves — no reinstall. */
+
+const BUILD_KEY = 'seas.build.id';
+
+async function watchBuild() {
+  const check = async () => {
+    try {
+      const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const label = $('#verLabel');
+      if (data.version && label) label.textContent = `v${data.version}`;
+      const build = String(data.build || '');
+      if (!build) return;
+      const seen = localStorage.getItem(BUILD_KEY);
+      localStorage.setItem(BUILD_KEY, build);
+      if (!seen || seen === build) return;
+      const url = new URL(location.href);
+      url.searchParams.set('b', build);
+      location.replace(url.toString());
+    } catch {
+      /* offline — keep the running shell */
+    }
+  };
+  await check();
+  setInterval(check, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) check();
+  });
 }
 
 /* go */

@@ -292,6 +292,12 @@ ipcMain.on('window:maximize', (event) => {
   else win.maximize();
 });
 ipcMain.on('window:close', (event) => windowFrom(event)?.close());
+ipcMain.handle('window:always-on-top', (event, value) => {
+  const win = windowFrom(event);
+  if (!win) return false;
+  win.setAlwaysOnTop(Boolean(value), 'floating');
+  return win.isAlwaysOnTop();
+});
 
 /* ───────────────── desktop control ───────────────── */
 

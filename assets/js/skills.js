@@ -8,7 +8,8 @@ import { state } from './state.js';
 import { isDesktop, pcRun, pcNews } from './desktop.js';
 import { cloud } from './cloud.js';
 
-const TODO_KEY = 'stonic.todos.v1';
+const TODO_KEY = 'seas.todos.v1';
+const LEGACY_TODO_KEY = 'stonic.todos.v1';
 
 /* ───────────── site directory ───────────── */
 const SITES = {
@@ -65,7 +66,7 @@ const findSite = (raw) => {
 /* ───────────── todos ───────────── */
 function readTodos() {
   try {
-    const raw = localStorage.getItem(TODO_KEY);
+    const raw = localStorage.getItem(TODO_KEY) ?? localStorage.getItem(LEGACY_TODO_KEY);
     const list = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? list : [];
   } catch {
@@ -758,7 +759,7 @@ export async function runSkill(text, ctx) {
       const out = await skill.run(m, t, ctx);
       if (out && out.reply) return { ...out, skill: skill.id };
     } catch (err) {
-      console.warn('[stonic] skill failed', skill.id, err);
+      console.warn('[seas] skill failed', skill.id, err);
     }
   }
   return null;

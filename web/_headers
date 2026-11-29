@@ -7,6 +7,9 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/version.json
+  Cache-Control: no-store
+
 /sw.js
   Cache-Control: public, max-age=0, must-revalidate
   Service-Worker-Allowed: /
@@ -16,6 +19,12 @@
 
 /assets/*
   Cache-Control: public, max-age=3600
+
+/assets/js/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/css/*
+  Cache-Control: public, max-age=0, must-revalidate
 
 /icon-*.png
   Cache-Control: public, max-age=86400

@@ -2,7 +2,8 @@
    state.js — settings, personality, persistence
    ══════════════════════════════════════════════ */
 
-const KEY = 'stonic.state.v2';
+const KEY = 'seas.state.v2';
+const LEGACY_KEY = 'stonic.state.v2';
 
 export const PERSONAS = {
   jarvis: {
@@ -53,7 +54,7 @@ export const DEFAULTS = {
 
 function read() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (!raw) return { ...DEFAULTS, history: [] };
     return { ...DEFAULTS, ...JSON.parse(raw) };
   } catch {
@@ -69,7 +70,7 @@ export function saveState() {
     persist.history = state.history.slice(-40);
     localStorage.setItem(KEY, JSON.stringify(persist));
   } catch (err) {
-    console.warn('[stonic] could not persist state', err);
+    console.warn('[seas] could not persist state', err);
   }
 }
 

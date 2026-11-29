@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('seasDesktop', {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),
     close: () => ipcRenderer.send('window:close'),
+    setAlwaysOnTop: (value) => ipcRenderer.invoke('window:always-on-top', Boolean(value)),
     onMaximized: (callback) => {
       const handler = (_event, value) => callback(Boolean(value));
       ipcRenderer.on('window:maximized', handler);

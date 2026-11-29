@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════════════════
-   Stonic AI — desktop shell
+   Seas AI — desktop shell
    dark glass panels · cyan core · node graph
    ════════════════════════════════════════════════════════════ */
 
@@ -1255,3 +1255,21 @@ body.is-desktop .win-btns button.is-max { color: var(--cyan); background: #10192
   }
   #avatarGender { top: 34px; }
 }
+
+/* ───────────────── live build helpers ───────────────── */
+
+.hub-gesture {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 22px 20px;
+}
+.hub-gesture.is-hidden, .blueprint.is-hidden { display: none; }
+.hub-gesture h2 { margin: 0; font-size: 17px; letter-spacing: 0.02em; }
+.hub-gesture p { margin: 0; font-size: 12.5px; line-height: 1.65; color: #9fb0c2; }
+
+body.focus-layout .panel.world { display: none; }
+body.focus-layout .shell { grid-template-columns: minmax(0, 1fr) 368px; }
+
+.panel.voice.is-collapsed .voice-body { display: none; }
+.panel.voice.is-collapsed { align-self: start; }
+
+.float-pill.is-on { border-color: rgba(53, 240, 255, 0.55); color: #d8fbff; box-shadow: 0 0 0 1px rgba(53, 240, 255, 0.22) inset; }

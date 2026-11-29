@@ -2,13 +2,14 @@
    memory.js — local, on-device memory core
    ══════════════════════════════════════════════ */
 
-const KEY = 'stonic.memory.v1';
+const KEY = 'seas.memory.v1';
+const LEGACY_KEY = 'stonic.memory.v1';
 
 let items = load();
 
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -20,7 +21,7 @@ function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(items.slice(-200)));
   } catch (err) {
-    console.warn('[stonic] memory write failed', err);
+    console.warn('[seas] memory write failed', err);
   }
 }
 

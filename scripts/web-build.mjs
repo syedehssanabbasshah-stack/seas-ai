@@ -6,12 +6,13 @@
    /api/brain (chat), /api/tool/tts (the character's voice), stt, news, search,
    image, youtube — the whole Cloudflare Worker that the desktop app talks to. */
 
-import { cpSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist-web');
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 const files = ['index.html', 'sw.js', '_worker.js', 'manifest.webmanifest'];
 const folders = ['assets', 'appfiles'];
@@ -32,5 +33,10 @@ for (const file of deployFiles) {
   cpSync(join(root, file), join(out, dirname(file) === 'web' ? file.replace(/^web\//, '') : file));
 }
 
+/* version.json drives the live update: the desktop app and the open site poll it
+   and reload as soon as a new build is published. */
+const build = `${pkg.version}-${Date.now().toString(36)}`;
+writeFileSync(join(out, 'version.json'), JSON.stringify({ version: pkg.version, build }, null, 2));
+
 const size = (file) => `${(statSync(join(out, file)).size / 1024).toFixed(1)} KB`;
-console.log(`web build → dist-web  (index.html ${size('index.html')}, _worker.js ${size('_worker.js')})`);
+console.log(`web build → dist-web  (index.html ${size('index.html')}, _worker.js ${size('_worker.js')}, build ${build})`);
