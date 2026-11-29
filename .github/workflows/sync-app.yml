@@ -1,0 +1,59 @@
+name: Sync the modular app build
+
+# One-shot helper: applies sync/app.patch (the modular character + cloud build),
+# checks every touched file against its expected git hash, then deletes the
+# patch and this workflow so only the app itself stays in the repo.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply the patch
+        run: |
+          set -euo pipefail
+          git apply --index sync/app.patch
+      - name: Check every file
+        run: |
+          set -euo pipefail
+          check() { got=$(git hash-object "$1"); if [ "$got" != "$2" ]; then echo "::error::$1 is $got, expected $2"; exit 1; fi; echo "ok $1"; }
+          check README.md 963567dd49a028bc392a366a352b4fe6d5ec5da3
+          check _worker.js 1c854109a247e7c07326cd3e7455881f151bd69b
+          check appfiles/README.txt 5ac712c547381545d5215409c3e42867525e26a3
+          check assets/css/style.css 4653d2ae1e275599ee19e77a463c248dd71aa951
+          check assets/js/agents.js 00a8214f6cf4af526362bd2900be54f77d45b525
+          check assets/js/brain.js 0d9948f9f6475c67babf5606826d123ebf76f4b6
+          check assets/js/character.js a62f9635102b00ab2010e8852566b012d5c9afff
+          check assets/js/globe.js 2025a6a6778f3f38fdaabe4d0467ae920b05d669
+          check assets/js/local-stt.js d2df2b14892626445e845d48af2f758d4e959f49
+          check assets/js/memory.js 9cc735989aeee3dcd0ca0ff0f7864098810d2a80
+          check assets/js/skills.js 179de18b467005ed734e091271085d68210941b4
+          check assets/js/state.js d8181a58e6416697772da44a735105d3e642c616
+          check assets/js/telemetry.js 202484936e13187e002928c010a080a8ee235b93
+          check assets/js/voice.js 5280b0e0370f2b6c0f513704ed57ac107cfb9025
+          check manifest.webmanifest 8360373101bec5ab585e43da404a937541b1ea54
+          check package.json 7bfd91feb9ff0aa2fcbe6a1cb789a8758cf4a65c
+          check scripts/cloudflare-zip.mjs 132033c669f5faa4ef2f8843d006468520ee662b
+          check sw.js 9c2f2d378fd406b4a28a6c754321ba95521a62ce
+          check web/_headers 9b348ef2fa137fad18dbc1696e58c40f08ececfe
+          for f in assets/js/*.js _worker.js; do cp "$f" /tmp/check.mjs; node --check /tmp/check.mjs; done
+          node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
+          echo "every file matches the local build"
+      - name: Commit and drop the helper
+        run: |
+          set -euo pipefail
+          git rm -q sync/app.patch .github/workflows/sync-app.yml
+          git config user.name "Seas AI"
+          git config user.email "seas-ai@users.noreply.github.com"
+          git add -A
+          git commit -m "Wire the character look pickers, cloud brain and PC-app assets into the shell"
+          git push

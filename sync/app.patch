@@ -1,0 +1,560 @@
+diff --git a/.github/workflows/restore-page.yml b/.github/workflows/restore-page.yml
+deleted file mode 100644
+index f48d55c..0000000
+--- a/.github/workflows/restore-page.yml
++++ /dev/null
+@@ -1,33 +0,0 @@
+-name: Restore the app page
+-
+-on:
+-  workflow_dispatch:
+-
+-permissions:
+-  contents: write
+-
+-jobs:
+-  restore:
+-    runs-on: ubuntu-latest
+-    steps:
+-      - uses: actions/checkout@v4
+-        with:
+-          fetch-depth: 0
+-      - name: Take the page from the last release tag
+-        run: |
+-          set -euo pipefail
+-          git show v3.1.25:index.html > index.html
+-          wc -c index.html
+-      - name: Drop the temporary sync files
+-        run: |
+-          set -euo pipefail
+-          git rm -r --quiet sync || true
+-          git rm --quiet .github/workflows/sync-theme.yml || true
+-      - name: Commit
+-        run: |
+-          set -euo pipefail
+-          git config user.name "Seas AI"
+-          git config user.email "seas-ai@users.noreply.github.com"
+-          git add -A
+-          git commit -m "Restore the published app page and drop the temporary sync files" || true
+-          git push
+diff --git a/.github/workflows/sync-web-app.yml b/.github/workflows/sync-web-app.yml
+deleted file mode 100644
+index 948d67e..0000000
+--- a/.github/workflows/sync-web-app.yml
++++ /dev/null
+@@ -1,51 +0,0 @@
+-name: Sync the web app page
+-
+-# The Generation-3 page (male/female characters, Agent Town, voice) is one big
+-# index.html. This imports the exact page that is live on Cloudflare into the
+-# repo, so the bundled desktop shell, the Pages build and the installers all
+-# carry the same file. Run it after publishing a new page on the site.
+-
+-on:
+-  workflow_dispatch:
+-    inputs:
+-      url:
+-        description: Page to copy
+-        required: false
+-        default: https://seas-ai-agent.pages.dev/
+-
+-permissions:
+-  contents: write
+-
+-jobs:
+-  sync:
+-    runs-on: ubuntu-latest
+-    steps:
+-      - uses: actions/checkout@v4
+-
+-      - name: Download the published page
+-        env:
+-          URL: ${{ inputs.url || 'https://seas-ai-agent.pages.dev/' }}
+-        run: |
+-          curl -fsSL "$URL" -o index.html
+-          python3 - <<'PY'
+-          import pathlib
+-          page = pathlib.Path('index.html')
+-          text = page.read_text(encoding='utf-8')
+-          assert len(text) > 200_000, f'page looks too small: {len(text)}'
+-          assert 'SEAS' in text, 'page does not look like the Seas AI app'
+-          text = text.replace('<title>SEAS-AI-AGENT</title>', '<title>Seas AI</title>', 1)
+-          page.write_text(text, encoding='utf-8')
+-          print('index.html', len(text.encode()), 'bytes')
+-          PY
+-
+-      - name: Commit
+-        run: |
+-          git config user.name "Seas AI"
+-          git config user.email "seas-ai@users.noreply.github.com"
+-          git add index.html
+-          if git diff --cached --quiet; then
+-            echo "index.html is already up to date"
+-          else
+-            git commit -m "Sync the published Seas AI page into the repo"
+-            git push
+-          fi
+diff --git a/README.md b/README.md
+index fee7845..963567d 100644
+--- a/README.md
++++ b/README.md
+@@ -108,8 +108,24 @@ Or unzip the release's Cloudflare zip and use **Create deployment → Upload ass
+ does not accept a zip directly: unzip it first.
+ 
+ > The page itself is one large `index.html`. If you edit it on the live site, the
+-> **Sync the web app page** workflow (*Run workflow*) copies the published page back into the repo,
+-> so the installers and the Pages build keep the same file.
++> **Sync the web app page** workflow (`Sync the web app page` → *Run workflow*) copies the published
++> page back into the repo, so the installers and the Pages build keep the same file.
++
++## The character
++
++The core panel draws a real character, not an icon. Pick **FEMALE** or **MALE** in the panel, and switch
++between three looks:
++
++| Look | What it is |
++| --- | --- |
++| **HOLO** | light-line hologram — violet and pink for the female, ice blue for the male |
++| **CHARACTER** | the anime figure: hair with strand physics, catch-lights in the eyes, headset, blush |
++| **DOTS** | the same face as a cloud of light points |
++
++Hair swings on a wind simulation, the body breathes, the eyes follow the pointer, blinking is random, and
++the mouth is driven by the speech envelope while the voice talks — listening draws sound waves, thinking
++draws dots. All of it lives in `assets/js/avatar.js`; the choice is kept in `state.look` and `state.gender`,
++and the gender also picks the voice (male `Charon`, female `Kore` on the cloud voice).
+ 
+ ## What the character can do
+ 
+diff --git a/_worker.js b/_worker.js
+index 8bc8f22..1c85410 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -379,7 +379,8 @@ function makeZip(files) {
+ async function appZip(req, env) {
+   const origin = new URL(req.url).origin, enc = new TextEncoder(), files = []
+   const get = async path => { const r = await env.ASSETS.fetch(new Request(origin + path, { redirect: 'follow' })); if (!r.ok) throw new Error('missing ' + path); return new Uint8Array(await r.arrayBuffer()) }
+-  for (const [n, path] of [['server.js', '/appfiles/server.js'], ['START_SEAS-AI-AGENT.bat', '/appfiles/START_SEAS-AI-AGENT.bat'], ['start.sh', '/appfiles/start.sh'], ['README.txt', '/appfiles/README.txt'], ['seas.ico', '/appfiles/seas.ico'], ['favicon.ico', '/favicon.ico'], ['icon-192.png', '/icon-192.png'], ['icon-512.png', '/icon-512.png'], ['apple-touch-icon.png', '/apple-touch-icon.png'], ['manifest.webmanifest', '/manifest.webmanifest'], ['index.html', '/']]) {
++  const shellAssets = ['css/style.css', 'favicon.svg', 'js/agents.js', 'js/app.js', 'js/avatar.js', 'js/brain.js', 'js/character.js', 'js/cloud.js', 'js/desktop.js', 'js/globe.js', 'js/local-stt.js', 'js/memory.js', 'js/skills.js', 'js/state.js', 'js/telemetry.js', 'js/voice.js']
++  for (const [n, path] of [['server.js', '/appfiles/server.js'], ['START_SEAS-AI-AGENT.bat', '/appfiles/START_SEAS-AI-AGENT.bat'], ['start.sh', '/appfiles/start.sh'], ['README.txt', '/appfiles/README.txt'], ['seas.ico', '/appfiles/seas.ico'], ['favicon.ico', '/favicon.ico'], ['icon-192.png', '/icon-192.png'], ['icon-512.png', '/icon-512.png'], ['apple-touch-icon.png', '/apple-touch-icon.png'], ['manifest.webmanifest', '/manifest.webmanifest'], ['index.html', '/'], ...shellAssets.map(a => ['assets/' + a, '/assets/' + a])]) {
+     let d = await get(path); if (n.endsWith('.bat')) d = enc.encode(new TextDecoder().decode(d).replace(/\r?\n/g, '\r\n')); files.push({ name: 'SEAS-AI-AGENT/' + n, data: d })
+   }
+   files.push({ name: 'SEAS-AI-AGENT/config.json', data: enc.encode(JSON.stringify({ cloud_url: origin, access_code: '', openai_api_key: '', openai_base_url: '', openai_model_fast: '', openai_model_smart: '', ollama_model: '' }, null, 1) + '\n') })
+diff --git a/appfiles/README.txt b/appfiles/README.txt
+index 82ff868..5ac712c 100644
+--- a/appfiles/README.txt
++++ b/appfiles/README.txt
+@@ -19,6 +19,7 @@ Files
+   index.html           the app
+   server.js            tiny local server (static files + /api proxy)
+   config.json          cloud_url = your website; optional access code / API keys
++  icon-192.png ...     app icons
+   sw.js                offline cache
+ 
+ Nothing is uploaded from this folder. The AI runs on your website (Cloudflare),
+diff --git a/assets/css/style.css b/assets/css/style.css
+index af18d48..4653d2a 100644
+--- a/assets/css/style.css
++++ b/assets/css/style.css
+@@ -1214,3 +1214,44 @@ body.is-desktop .win-btns button.is-max { color: var(--cyan); background: #10192
+ @media (prefers-reduced-motion: reduce) {
+   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+ }
++
++/* ─────────── character look + gender pickers (core panel) ─────────── */
++
++.orb-panel .looks {
++  position: absolute;
++  top: 10px;
++  z-index: 3;
++  display: flex;
++  gap: 4px;
++}
++
++#lookSeg { left: 10px; }
++#avatarGender { right: 10px; }
++
++.orb-panel .looks button {
++  font-size: 9.5px;
++  letter-spacing: 0.12em;
++  padding: 4px 9px;
++  border-radius: 999px;
++  color: var(--dim);
++  background: rgba(8, 14, 20, 0.72);
++  border: 1px solid var(--line);
++  backdrop-filter: blur(6px);
++}
++
++.orb-panel .looks button:hover { color: var(--txt); border-color: var(--line-2); }
++
++.orb-panel .looks button.is-active {
++  color: #061218;
++  background: var(--cyan-2);
++  border-color: var(--cyan-2);
++}
++
++@media (max-width: 620px) {
++  .orb-panel .looks button {
++    font-size: 8px;
++    padding: 3px 6px;
++    letter-spacing: 0.06em;
++  }
++  #avatarGender { top: 34px; }
++}
+diff --git a/assets/js/agents.js b/assets/js/agents.js
+index 1909ded..00a8214 100644
+--- a/assets/js/agents.js
++++ b/assets/js/agents.js
+@@ -1,8 +1,8 @@
+-/* ════════════════════════════════════════════
++/* ══════════════════════════════════════════════
+    agents.js — Agent Town
+    A local, on-device multi-agent simulation:
+    agents walk the grid, accept a task, work and report.
+-   ════════════════════════════════════════════ */
++   ══════════════════════════════════════════════ */
+ 
+ const PIXELS = [
+   '..####..',
+diff --git a/assets/js/brain.js b/assets/js/brain.js
+index 7348c8d..0d9948f 100644
+--- a/assets/js/brain.js
++++ b/assets/js/brain.js
+@@ -9,6 +9,7 @@ import { state, persona } from './state.js';
+ import { runSkill } from './skills.js';
+ import { searchMemories, listMemories } from './memory.js';
+ import { isDesktop } from './desktop.js';
++import { cloud } from './cloud.js';
+ 
+ let engineNoteShown = false;
+ 
+@@ -210,6 +211,22 @@ export async function respond(text, ctx = {}) {
+     return { ...skill, ms: Math.round(performance.now() - t0), source: 'skill' };
+   }
+ 
++  if (cloud.ready) {
++    try {
++      const { text: reply } = await cloud.brain([
++        { role: 'system', content: systemPrompt() },
++        ...(ctx.history || [])
++          .slice(-12)
++          .filter((m) => m.role === 'user' || m.role === 'assistant')
++          .map((m) => ({ role: m.role, content: m.text })),
++        { role: 'user', content: text },
++      ]);
++      if (reply) return { reply, ms: Math.round(performance.now() - t0), source: 'cloud' };
++    } catch {
++      /* the worker refused or is out of quota: use the configured engine instead */
++    }
++  }
++
+   if (state.apiKey) {
+     try {
+       const reply = await remoteReply(text, ctx.history || []);
+diff --git a/assets/js/character.js b/assets/js/character.js
+index 00a922d..a62f963 100644
+--- a/assets/js/character.js
++++ b/assets/js/character.js
+@@ -1,7 +1,7 @@
+-/* ════════════════════════════════════════════
++/* ══════════════════════════════════════════════
+    character.js — the visual core
+    orb / starfield / waveform, all canvas
+-   ════════════════════════════════════════════ */
++   ══════════════════════════════════════════════ */
+ 
+ const TAU = Math.PI * 2;
+ 
+diff --git a/assets/js/globe.js b/assets/js/globe.js
+index bd5a583..2025a6a 100644
+--- a/assets/js/globe.js
++++ b/assets/js/globe.js
+@@ -1,7 +1,7 @@
+-/* ════════════════════════════════════════════
++/* ══════════════════════════════════════════════
+    globe.js — the dotted world in YOUR WORLD
+    orthographic dot-matrix earth, slowly rotating
+-   ════════════════════════════════════════════ */
++   ══════════════════════════════════════════════ */
+ 
+ const TAU = Math.PI * 2;
+ 
+diff --git a/assets/js/local-stt.js b/assets/js/local-stt.js
+index 79b0586..d2df2b1 100644
+--- a/assets/js/local-stt.js
++++ b/assets/js/local-stt.js
+@@ -1,11 +1,11 @@
+-/* ════════════════════════════════════════════
++/* ══════════════════════════════════════════════
+    local-stt.js — on-device speech-to-text
+    Used when the browser/Electron cloud recognizer
+    is unavailable. Records with MediaRecorder and
+    transcribes with Whisper tiny (transformers.js)
+    inside this device; the model is cached after
+    the first download.
+-   ════════════════════════════════════════════ */
++   ══════════════════════════════════════════════ */
+ 
+ const CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/+esm';
+ const MODEL = 'Xenova/whisper-tiny.en';
+diff --git a/assets/js/memory.js b/assets/js/memory.js
+index e667f39..9cc7359 100644
+--- a/assets/js/memory.js
++++ b/assets/js/memory.js
+@@ -1,6 +1,6 @@
+-/* ════════════════════════════════════════════
++/* ══════════════════════════════════════════════
+    memory.js — local, on-device memory core
+-   ════════════════════════════════════════════ */
++   ══════════════════════════════════════════════ */
+ 
+ const KEY = 'stonic.memory.v1';
+ 
+diff --git a/assets/js/skills.js b/assets/js/skills.js
+index c0b7bf6..179de18 100644
+--- a/assets/js/skills.js
++++ b/assets/js/skills.js
+@@ -6,6 +6,7 @@
+ import { addMemory, searchMemories, listMemories, wipeMemories } from './memory.js';
+ import { state } from './state.js';
+ import { isDesktop, pcRun, pcNews } from './desktop.js';
++import { cloud } from './cloud.js';
+ 
+ const TODO_KEY = 'stonic.todos.v1';
+ 
+@@ -425,6 +426,20 @@ export const SKILLS = [
+     desc: 'Search the web and read it',
+     re: /^(?:research|web research|look up online|read about|search (?:the )?(?:web|internet) (?:for )?)\s*(.{2,160})$/i,
+     run: async (m) => {
++      if (cloud.ready) {
++        try {
++          const res = await cloud.search(m[1]);
++          const hits = (res?.hits || res?.results || []).slice(0, 4);
++          if (hits.length) {
++            const lines = hits
++              .map((hit, i) => `${i + 1}. ${hit.title || hit.name || hit.url} — ${String(hit.snippet || hit.description || '').slice(0, 160)} (${hit.url || ''})`)
++              .join('\n');
++            return { reply: `Research on “${m[1]}”:\n${lines}`, url: hits[0].url };
++          }
++        } catch {
++          /* worker search unavailable: fall through to the desktop research tool */
++        }
++      }
+       if (!isDesktop()) return null;
+       const result = await pcRun('research', { query: m[1] });
+       if (!result.hits.length) return null;
+@@ -611,12 +626,42 @@ export const SKILLS = [
+       return { reply: `${result.message}${found.paths.length > 1 ? ` (${found.paths.length} matches, used the closest one)` : ''}` };
+     },
+   },
++  {
++    id: 'image',
++    name: 'IMAGE',
++    desc: 'Draw a picture from a prompt',
++    re: /^(?:draw|paint|generate (?:an? )?image(?: of)?|make (?:an? )?(?:image|picture|logo|poster) (?:of|for)?)\s*(.{2,200})$/i,
++    run: async (m) => {
++      const prompt = m[1].trim();
++      if (!cloud.ready) {
++        return {
++          reply: 'Image generation runs on the cloud worker. Publish the Pages build with a Workers AI binding and I can draw it here.',
++        };
++      }
++      try {
++        const img = await cloud.image(prompt);
++        return { reply: `Here is “${prompt.slice(0, 60)}”.`, image: img.data, mime: img.mime };
++      } catch (err) {
++        return { reply: `The image engine refused: ${err?.message || err}` };
++      }
++    },
++  },
+   {
+     id: 'news',
+     name: 'NEWS',
+     desc: "Today's headlines",
+     re: /\b(?:news|headlines|khabar(?:ein)?|akhbar)\b/i,
+     run: async () => {
++      if (cloud.ready) {
++        try {
++          const items = await cloud.news();
++          if (items.length) {
++            return { reply: `Right now:\n${items.slice(0, 6).map((t, i) => `${i + 1}. ${t}`).join('\n')}` };
++          }
++        } catch {
++          /* worker news unavailable: use the desktop feed */
++        }
++      }
+       if (!isDesktop()) return null;
+       const items = await pcNews(6);
+       if (!items.length) return null;
+diff --git a/assets/js/state.js b/assets/js/state.js
+index 65fa9f0..d8181a5 100644
+--- a/assets/js/state.js
++++ b/assets/js/state.js
+@@ -41,6 +41,7 @@ export const DEFAULTS = {
+   rate: 1,
+   pitch: 1,
+   gender: 'male',
++  look: 'holo',
+   voiceURI: '',
+   baseUrl: 'https://api.openai.com/v1',
+   model: 'gpt-4o-mini',
+diff --git a/assets/js/telemetry.js b/assets/js/telemetry.js
+index 1a04bcf..2024849 100644
+--- a/assets/js/telemetry.js
++++ b/assets/js/telemetry.js
+@@ -1,7 +1,7 @@
+-/* ════════════════════════════════════════════
++/* ══════════════════════════════════════════════
+    telemetry.js — real device telemetry for the HUD
+    frame pacing · js heap · network round trip
+-   ════════════════════════════════════════════ */
++   ══════════════════════════════════════════════ */
+ 
+ const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+ const MB = 1024 * 1024;
+diff --git a/assets/js/voice.js b/assets/js/voice.js
+index 1fb1482..5280b0e 100644
+--- a/assets/js/voice.js
++++ b/assets/js/voice.js
+@@ -1,8 +1,9 @@
+-/* ════════════════════════════════════════════
++/* ══════════════════════════════════════════════
+    voice.js — speech out (TTS) + speech in (STT)
+-   ════════════════════════════════════════════ */
++   ══════════════════════════════════════════════ */
+ 
+ import { state } from './state.js';
++import { cloud, pcmToWav } from './cloud.js';
+ 
+ const synth = window.speechSynthesis || null;
+ const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+@@ -80,6 +81,9 @@ export const tts = {
+       .replace(/\s+/g, ' ')
+       .trim();
+     if (!clean || !state.speak) return Promise.resolve();
++    if (cloud.ready && !state.elevenKey) {
++      return this.speakCloud(clean, { onStart, onEnd }).catch(() => this.speakSystem(clean, { onStart, onEnd }));
++    }
+     if (state.elevenKey) {
+       return this.speakEleven(clean, { onStart, onEnd }).catch((err) => {
+         this.speaking = false;
+@@ -91,6 +95,52 @@ export const tts = {
+     return this.speakSystem(clean, { onStart, onEnd });
+   },
+ 
++  /** Cloud voice: the worker returns base64 PCM (24 kHz) with a Gemini voice. */
++  speakCloud(text, { onStart, onEnd } = {}) {
++    const gen = speakGen;
++    return cloud.tts(text, state.gender === 'male').then(({ audio, mime }) => {
++      if (gen !== speakGen) return Promise.resolve();
++      const type = String(mime || '');
++      let url;
++      if (/pcm|l16/i.test(type)) {
++        const rate = Number((/rate=(\d+)/i.exec(type) || [])[1]) || 24000;
++        url = URL.createObjectURL(pcmToWav(audio, rate));
++      } else {
++        const binary = atob(audio);
++        const bytes = new Uint8Array(binary.length);
++        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
++        url = URL.createObjectURL(new Blob([bytes], { type: type || 'audio/wav' }));
++      }
++      return new Promise((resolve, reject) => {
++        const el = new Audio(url);
++        currentAudio = el;
++        let done = false;
++        const finish = () => {
++          if (done) return;
++          done = true;
++          this.speaking = false;
++          currentAudio = null;
++          URL.revokeObjectURL(url);
++          onEnd?.();
++          resolve();
++        };
++        el.onplay = () => {
++          this.speaking = true;
++          onStart?.();
++        };
++        el.onended = finish;
++        el.onerror = () => {
++          finish();
++          reject(new Error('cloud audio failed'));
++        };
++        el.play().catch((err) => {
++          finish();
++          reject(err);
++        });
++      });
++    });
++  },
++
+   speakEleven(text, { onStart, onEnd } = {}) {
+     const gen = speakGen;
+     const voiceId =
+diff --git a/manifest.webmanifest b/manifest.webmanifest
+index 5f762ed..8360373 100644
+--- a/manifest.webmanifest
++++ b/manifest.webmanifest
+@@ -9,6 +9,7 @@
+   "background_color": "#05070a",
+   "theme_color": "#05070a",
+   "lang": "en",
++  "categories": ["productivity", "utilities"],
+   "icons": [
+     { "src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+     { "src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+diff --git a/package.json b/package.json
+index 2850345..7bfd91f 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "seas-ai-desktop",
+   "productName": "Seas AI",
+-  "version": "3.2.0",
++  "version": "3.2.1",
+   "description": "Seas AI — desktop personal assistant shell (Electron wrapper)",
+   "author": "Seas AI",
+   "main": "main.js",
+diff --git a/scripts/cloudflare-zip.mjs b/scripts/cloudflare-zip.mjs
+index 7ef189c..132033c 100644
+--- a/scripts/cloudflare-zip.mjs
++++ b/scripts/cloudflare-zip.mjs
+@@ -1,6 +1,6 @@
+ /* Packs dist-web/ into one downloadable zip — the folder Cloudflare Pages needs
+-   (index.html, _worker.js, sw.js, appfiles). Drag the unzipped folder into Pages,
+-   or run `npx wrangler pages deploy dist-web`. No dependencies. */
++   (index.html, _worker.js, sw.js, icons, appfiles). Drag the unzipped folder into
++   Pages, or run `npx wrangler pages deploy dist-web`. No dependencies. */
+ 
+ import { readFileSync, readdirSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+ import { deflateRawSync } from 'node:zlib';
+
+diff --git a/sw.js b/sw.js
+index 55a6fb5..9c2f2d3 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ const V='seas-v5',SHELL=['./','manifest.webmanifest','icon-192.png?v=5','icon-512.png?v=5','favicon.ico?v=5'];
+ self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
+-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
++self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/')||u.pathname==='/SEAS-AI-AGENT-App.zip'||u.pathname.startsWith('/appfiles/'))return;
+  if(e.request.mode==='navigate'||u.pathname==='/'||u.pathname.endsWith('index.html')){e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(V).then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request).then(r=>r||caches.match('./'))));return}
+  e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{const c=res.clone();caches.open(V).then(x=>x.put(e.request,c));return res})))});
+diff --git a/web/_headers b/web/_headers
+index 5406f36..9b348ef 100644
+--- a/web/_headers
++++ b/web/_headers
+@@ -16,3 +16,12 @@
+ 
+ /assets/*
+   Cache-Control: public, max-age=3600
++
++/icon-*.png
++  Cache-Control: public, max-age=86400
++
++/apple-touch-icon.png
++  Cache-Control: public, max-age=86400
++
++/favicon.ico
++  Cache-Control: public, max-age=86400
