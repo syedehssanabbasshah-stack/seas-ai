@@ -42,22 +42,37 @@ Use a build Windows already trusts:
 
 ## Fix it for every user (code signing)
 
-The build workflow already signs automatically as soon as two repository secrets exist
-(Settings → Secrets and variables → Actions):
+The build workflow signs `Seas AI.exe` and the installer automatically as soon as two
+repository secrets exist. How to obtain a certificate, which kinds Smart App Control
+accepts, and how to store it safely is in [code-signing.md](code-signing.md).
 
 | Secret | Value |
 | --- | --- |
 | `CSC_LINK` | base64 of your `.pfx`, or an https URL to it |
 | `CSC_KEY_PASSWORD` | the `.pfx` password |
 
-A self-signed certificate does **not** help — Smart App Control needs a certificate
-from a public CA (OV/EV code signing) or a trusted signing service such as
-Azure Trusted Signing. Free options exist for open-source projects (for example
-SignPath Foundation). Once the secrets are set, the next tagged build ships a signed
-`Seas AI.exe` and `Seas-AI-<version>-Setup.exe` that Smart App Control accepts, and the
-build log prints the Authenticode status of each `.exe`.
+A self-signed certificate does **not** help: Smart App Control needs a certificate from
+a public CA (OV/EV code signing, normally delivered through the CA's cloud HSM because
+private keys may no longer be exported since June 2023), a signing service such as
+Azure Artifact Signing, or a free service for open-source projects such as
+SignPath Foundation.
+
+The `windows` job records the Authenticode status and publisher of every `.exe` on the
+run summary, and fails if a configured certificate did not validly sign a file — so an
+unsigned build is never released by accident. Setting the repository variable
+`REQUIRE_CODE_SIGNING` to `true` makes unsigned builds fail instead of shipping. Once the
+secrets are set, the next tagged build ships a signed `Seas AI.exe` and
+`Seas-AI-<version>-Setup.exe` that Smart App Control accepts.
 
 ## Verify a download
 
-Every release is built by GitHub Actions from the tagged commit; open the workflow run
-listed on the release page to see the Authenticode status of each `.exe`.
+Every release is built by GitHub Actions from the tagged commit. On Windows, check a
+download with:
+
+```powershell
+Get-AuthenticodeSignature .\Seas-AI-<version>-Setup.exe | Format-List Status, StatusMessage
+```
+
+`Status` must be `Valid`; `NotSigned` means it is a build from before signing was
+enabled. The same status is printed in the `Verify Authenticode signature` step of the
+workflow run.
