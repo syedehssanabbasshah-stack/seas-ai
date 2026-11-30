@@ -29,6 +29,10 @@ for (const folder of folders) {
   cpSync(join(root, folder), join(out, folder), { recursive: true });
 }
 
+/* The owner console lives at an unlisted path: nothing links to it, robots are
+   told to stay out, and the worker only answers it for the owner's Google ID. */
+cpSync(join(root, 'admin'), join(out, 'admin-9f4c'), { recursive: true });
+
 for (const file of deployFiles) {
   cpSync(join(root, file), join(out, dirname(file) === 'web' ? file.replace(/^web\//, '') : file));
 }

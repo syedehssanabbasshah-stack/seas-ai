@@ -2,7 +2,10 @@
    app.js — the console that binds it all together
    ══════════════════════════════════════════════ */
 
-import { state, saveState, persona, DEFAULTS } from './state.js';
+import { state, saveState, persona, tone, DEFAULTS } from './state.js';
+import { loadSite, site } from './config.js';
+import { renderSupport, bindSupport } from './support.js';
+import { displayName, initAuth, signedIn, signIn, signOut } from './auth.js';
 import { respond } from './brain.js';
 import { SKILLS, getTodos, toggleTodo, removeTodo, addTodo } from './skills.js';
 import {
@@ -203,6 +206,7 @@ const DRAWER_VIEWS = {
   skills: 'SKILLS',
   agents: 'CHARACTER · AGENT TOWN',
   settings: 'SETTING',
+  support: 'SUPPORT · CONTACT',
 };
 
 function setTab(name) {
@@ -641,6 +645,10 @@ function paintPersona() {
   if (label) $('#orbLabel').textContent = label;
 }
 
+function paintTone() {
+  $$('#toneSeg button').forEach((b) => b.classList.toggle('is-active', b.dataset.tone === state.tone));
+}
+
 function bindCharacter() {
   const seg = $('#personaSeg');
   const nameInput = $('#assistantName');
@@ -694,6 +702,18 @@ function bindCharacter() {
         : 'Remembering on again.'
     );
   });
+
+  const tones = $('#toneSeg');
+  tones?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-tone]');
+    if (!btn || btn.dataset.tone === state.tone) return;
+    state.tone = btn.dataset.tone;
+    saveState();
+    paintTone();
+    const t = tone();
+    addMsg('sys', `Emotional tone: ${t.label} — ${t.line}.`);
+  });
+  paintTone();
 }
 
 /* ───────────────────── push-to-talk ───────────────────── */
@@ -1124,6 +1144,220 @@ function bindComposer() {
   window.seasDesktop?.onPushToTalk?.(pttToggle);
 }
 
+/* ───────────────────── awerness behaviour ───────────────────── */
+
+function paintAwareCard() {
+  const note = $('#awareNote');
+  if (!note) return;
+  const on = [];
+  if (state.awareGreet) on.push('greeting');
+  if (state.awareIdle) on.push(`idle after ${state.awareIdleMin || 4} min`);
+  if (state.awareFollow) on.push('follow-ups');
+  if (state.awareWellness) on.push('wellness');
+  if (state.awareClock) on.push('clock');
+  note.textContent = on.length ? `Awareness: ${on.join(' · ')}.` : 'Awareness ke saare hisse off hain.';
+}
+
+function bindAwareness() {
+  const map = {
+    awareGreet: 'awareGreet',
+    awareIdle: 'awareIdle',
+    awareFollow: 'awareFollow',
+    awareWellness: 'awareWellness',
+    awareClock: 'awareClock',
+  };
+  for (const [id, key] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.checked = Boolean(state[key]);
+    el.addEventListener('change', () => {
+      state[key] = el.checked;
+      saveState();
+      paintAwareCard();
+    });
+  }
+
+  const min = $('#awareIdleMin');
+  const label = $('#awareIdleVal');
+  if (min) {
+    min.value = String(state.awareIdleMin || 4);
+    if (label) label.textContent = String(state.awareIdleMin || 4);
+    min.addEventListener('input', () => {
+      if (label) label.textContent = min.value;
+    });
+    min.addEventListener('change', () => {
+      state.awareIdleMin = Math.max(1, Math.min(20, Number(min.value) || 4));
+      saveState();
+      paintAwareCard();
+    });
+  }
+  paintAwareCard();
+}
+
+function timeGreeting() {
+  const h = new Date().getHours();
+  const p = persona();
+  if (p.id === 'gf') {
+    if (h < 5) return 'It is late, jaan… why are you still awake?';
+    if (h < 12) return 'Good morning, sleepyhead. Did you sleep properly?';
+    if (h < 17) return 'Hey you — how is the day going so far?';
+    if (h < 22) return 'Good evening. Tell me about your day, all of it.';
+    return 'It is getting late… finish up and rest, okay?';
+  }
+  if (h < 5) return 'Late night again. I am here if you need something.';
+  if (h < 12) return 'Good morning. Core is up — what is the first thing today?';
+  if (h < 17) return 'Good afternoon. Everything is running quietly. What do you need?';
+  if (h < 22) return 'Good evening. Want a quick summary of the day, or shall we just talk?';
+  return 'It is late. Anything left before you stop for the night?';
+}
+
+function wellnessLine() {
+  const h = new Date().getHours();
+  const p = persona();
+  if (p.id === 'gf') {
+    if (h >= 23 || h < 5) return 'It is way past your bedtime. Close the laptop — I will be here tomorrow.';
+    if (h >= 12 && h < 15) return 'Did you eat lunch, or are you running on tea again?';
+    if (h < 11) return 'Did you have breakfast? Only water is not breakfast.';
+    return 'You have been at it for a while. Stand up, stretch, drink some water — for me.';
+  }
+  if (h >= 23 || h < 5) return 'It is late. Whatever is left will still be here in the morning.';
+  if (h >= 12 && h < 15) return 'A break and a proper lunch would do more for this than another hour of staring.';
+  return 'You have been sitting a long time. Water, a stretch, then back to it.';
+}
+
+let lastNudge = 0;
+let lastWellness = 0;
+let lastFollow = 0;
+let dayKey = new Date().toDateString();
+
+function speakAware(line) {
+  addMsg('ai', line);
+  say(line);
+  const caption = $('#caption');
+  if (caption) caption.textContent = `AWARENESS · ${line.slice(0, 90)}`;
+}
+
+function awarenessTick() {
+  if (document.body.classList.contains('is-locked') || document.hidden) return;
+  if (tts.speaking || stt.active) return;
+  const now = Date.now();
+  const quiet = now - lastActivity;
+  const p = persona();
+
+  if (state.awareClock) {
+    const today = new Date().toDateString();
+    if (today !== dayKey) {
+      dayKey = today;
+      return speakAware(
+        `New day — ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}. What is today about?`
+      );
+    }
+  }
+
+  if (state.awareWellness && quiet > 90 * 60000 && now - lastWellness > 90 * 60000) {
+    lastWellness = now;
+    lastNudge = now;
+    return speakAware(wellnessLine());
+  }
+
+  if (state.awareFollow && quiet > Math.max(2, state.awareIdleMin || 4) * 60000 && now - lastFollow > 40 * 60000) {
+    const open = getTodos().filter((t) => !t.done);
+    if (open.length) {
+      lastFollow = now;
+      lastNudge = now;
+      return speakAware(`Aap ne “${open[0].text}” note kiya tha — us par kuch karna hai, ya list se hata dein?`);
+    }
+  }
+
+  if (!state.awareIdle) return;
+  const gap = Math.max(1, Number(state.awareIdleMin) || 4) * 60000;
+  if (quiet < gap || now - lastNudge < gap) return;
+  lastNudge = now;
+  const lines = {
+    jarvis: 'Still here. Diagnostics idle, memory intact. Say the word.',
+    assistant: 'Nothing pending on my side. Tell me what you need next.',
+    mentor: 'You have been quiet for a while — no rush. I am here when you want to pick it back up.',
+    friend: 'You went quiet on me. Everything good?',
+    listener: 'I am still here. No need to fill the silence unless you want to.',
+    gf: 'Hey… you got quiet. Everything okay, or are you just thinking about me?',
+  };
+  speakAware(lines[p.id] || lines.jarvis);
+}
+
+function startAwareness() {
+  if (state.awareGreet) {
+    setTimeout(() => {
+      if (document.body.classList.contains('is-locked')) return;
+      speakAware(timeGreeting());
+    }, 9000);
+  }
+  setInterval(awarenessTick, 30000);
+}
+
+/* ───────────────────── live site config, account & modes ───────────────────── */
+
+function applyAnnouncement() {
+  const bar = $('#announceBar');
+  const text = $('#announceText');
+  if (!bar || !text) return;
+  const a = site.announcement || {};
+  if (!a.active || !String(a.text || '').trim()) {
+    bar.classList.add('is-hidden');
+    return;
+  }
+  text.textContent = a.text;
+  bar.classList.remove('is-hidden');
+  $('#announceClose')?.addEventListener('click', () => bar.classList.add('is-hidden'), { once: true });
+}
+
+function applyModes() {
+  const enabled = new Set((site.modes?.enabled || []).map(String));
+  if (!enabled.size) return;
+  $$('#personaSeg button').forEach((b) => b.classList.toggle('is-hidden', !enabled.has(b.dataset.persona)));
+  if (!enabled.has(state.persona)) {
+    const fallback = enabled.has(site.modes?.default) ? site.modes.default : [...enabled][0];
+    if (fallback) {
+      state.persona = fallback;
+      saveState();
+    }
+  }
+  paintPersona();
+}
+
+function openSupport() {
+  renderSupport();
+  showView('support');
+}
+
+async function initSite() {
+  const loaded = await loadSite();
+  bindSupport();
+  applyAnnouncement();
+  applyModes();
+
+  $('#acctSignIn')?.addEventListener('click', () => signIn());
+  $('#acctSignOut')?.addEventListener('click', () => signOut());
+
+  const avatar = $('#userAvatar');
+  const openAccount = () => {
+    showView('settings');
+    setTimeout(() => $('#acctCard')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 140);
+  };
+  avatar?.addEventListener('click', openAccount);
+  avatar?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') openAccount();
+  });
+
+  await initAuth({ base: loaded.base, cfg: loaded.cfg.auth });
+  if (signedIn()) {
+    const name = displayName().split(/\s+/)[0];
+    if (name && !state.userName) {
+      state.userName = name;
+      saveState();
+    }
+  }
+}
+
 /* ───────────────────── start ───────────────────── */
 
 function drawWires() {
@@ -1195,6 +1429,7 @@ function start() {
   bindWindowControls();
   bindExtras();
   bindCharacter();
+  bindAwareness();
   applyZoom();
   watchBuild();
   const refreshBtn = $('#worldRefresh') || $('.panel.world .ph-actions button[title="Refresh"]');
@@ -1247,27 +1482,18 @@ function start() {
   setTimeout(drawWires, 120);
   window.addEventListener('load', drawWires);
 
-  // awareness — speaks once after a long silence
-  setInterval(() => {
-    if (nudged || tts.speaking || stt.active) return;
-    if (Date.now() - lastActivity < 1000 * 60 * 3) return;
-    nudged = true;
-    const p = persona();
-    const lines = {
-      jarvis: 'Still here. Diagnostics idle, memory intact. Say the word.',
-      mentor: 'You have been quiet for a while — no rush. I am here when you want to pick it back up.',
-      friend: 'You went quiet on me. Everything good?',
-    };
-    const line = lines[state.persona] || lines.jarvis;
-    addMsg('ai', line);
-    say(line);
-  }, 30000);
+  // awareness — speaks first: greeting, idle check-in, follow-up, wellness, clock
+  startAwareness();
+  initSite();
 }
 
 /* ───────────────────── menu, panels & floating mode ───────────────────── */
 
 function bindExtras() {
-  const [feedbackBtn, billingBtn, supportBtn] = $$('.tb-menu button');
+  const menu = $$('.tb-menu button');
+  const feedbackBtn = $('#feedbackBtn') || menu[0];
+  const billingBtn = $('#billingBtn') || menu[1];
+  const supportBtn = $('#supportBtn') || menu[2];
 
   feedbackBtn?.addEventListener('click', () => {
     showView('chat');
@@ -1281,10 +1507,7 @@ function bindExtras() {
     addMsg('sys', 'Seas AI is free — there is no billing attached to this copy.')
   );
 
-  supportBtn?.addEventListener('click', () => {
-    addMsg('sys', 'Support: the README covers setup and keys. Ctrl K opens the console, Ctrl M starts listening.');
-    window.open('https://github.com/syedehssanabbasshah-stack/seas-ai#readme', '_blank', 'noopener');
-  });
+  supportBtn?.addEventListener('click', () => openSupport());
 
   const floatBtn = $('.float-pill');
   const topApi = window.seasDesktop?.win?.setAlwaysOnTop;

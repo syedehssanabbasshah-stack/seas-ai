@@ -1286,3 +1286,118 @@ body.focus-layout .shell { grid-template-columns: minmax(0, 1fr) 368px; }
 }
 
 #pttChip.is-on b { background: #4dffa8; box-shadow: 0 0 8px rgba(77, 255, 168, 0.8); }
+
+/* ───────────────── support desk, account, banner & sign-in gate ───────────────── */
+
+.is-hidden { display: none !important; }
+
+.banner {
+  position: fixed;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(760px, calc(100vw - 24px));
+  padding: 8px 12px;
+  border: 1px solid rgba(53, 240, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(6, 13, 20, 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  color: #cfeaf5;
+}
+.banner b { font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.14em; color: #7ff0ff; }
+.banner span { flex: 1; line-height: 1.5; }
+.banner button { background: none; border: 0; color: #6f8698; cursor: pointer; font-size: 12px; padding: 2px 4px; }
+.banner button:hover { color: #d8fbff; }
+
+.support-grid { display: grid; gap: 8px; margin: 4px 0 10px; }
+.support-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #16222d;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(12, 20, 28, 0.9), rgba(8, 14, 20, 0.9));
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.support-card:hover { border-color: rgba(53, 240, 255, 0.45); transform: translateY(-1px); }
+.support-card i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(53, 240, 255, 0.22);
+  background: rgba(53, 240, 255, 0.07);
+  color: #8ff6ff;
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.support-card div { display: grid; gap: 2px; min-width: 0; }
+.support-card b {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #dceef8;
+  font-family: 'JetBrains Mono', monospace;
+}
+.support-card span { font-size: 12px; color: #8ff6ff; overflow-wrap: anywhere; }
+.support-card em { font-size: 9.5px; font-style: normal; color: #6f8698; }
+
+.acct {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #16222d;
+  border-radius: 10px;
+  background: rgba(9, 15, 21, 0.72);
+  margin-bottom: 12px;
+}
+.acct-row { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; letter-spacing: 0.04em; color: #6f8698; text-transform: uppercase; }
+.acct-row b { color: #cfeaf5; text-transform: none; font-size: 11px; letter-spacing: 0; text-align: right; overflow-wrap: anywhere; }
+
+a.solid-btn, a.ghost-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+#userAvatar { cursor: pointer; }
+#userAvatar.is-in { color: #d8fbff; border-color: rgba(53, 240, 255, 0.45); }
+#userAvatar.is-admin { box-shadow: 0 0 0 1px rgba(255, 196, 84, 0.55) inset; }
+
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(3, 6, 9, 0.86);
+  backdrop-filter: blur(16px);
+}
+body.is-locked { overflow: hidden; }
+body.is-locked .app { filter: blur(2px) saturate(0.7); pointer-events: none; user-select: none; }
+.gate-card {
+  width: min(420px, 100%);
+  padding: 26px 24px 20px;
+  border: 1px solid rgba(53, 240, 255, 0.26);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(9, 17, 24, 0.98), rgba(5, 9, 13, 0.98));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+.gate-card .brand-mark { margin: 0 auto 12px; display: block; width: 34px; height: 34px; }
+.gate-card h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.16em; text-transform: uppercase; color: #e6f8ff; }
+.gate-card p { margin: 0 0 14px; font-size: 11.5px; line-height: 1.65; color: #8ca3b5; }
+.gate-google { display: flex; justify-content: center; min-height: 44px; margin: 4px 0 10px; }
+.gate-note { font-size: 10px; color: #ffb3b3; margin: 6px 0; }
+.gate-note[data-kind='warn'] { color: #ffd08a; }
+.gate-foot { font-size: 10px; color: #64798a; margin: 12px 0 0 !important; }
+.gate-foot a { color: #8ff6ff; }
+
+.gate[hidden] { display: none; }

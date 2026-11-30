@@ -5,7 +5,7 @@
    3. local core fallback (always available)
    ══════════════════════════════════════════════ */
 
-import { state, persona } from './state.js';
+import { state, persona, tone } from './state.js';
 import { runSkill } from './skills.js';
 import { searchMemories, listMemories } from './memory.js';
 import { isDesktop } from './desktop.js';
@@ -17,12 +17,19 @@ let engineNoteShown = false;
 
 function systemPrompt() {
   const p = persona();
+  const ton = tone();
   const mems = listMemories().slice(0, 12).map((m) => `- ${m.text}`).join('\n');
   const assistant = String(state.assistantName || '').trim() || 'SEAS AI';
   const user = String(state.userName || '').trim();
+  const gf = p.id === 'gf';
   return [
     `You are ${assistant}, a sci-fi desktop intelligence living inside the user's desktop.`,
     `Personality: ${p.style}`,
+    `Emotional tone right now: ${ton.line}. Keep that tone in every reply.`,
+    gf
+      ? `You are in girlfriend mode. Read the feeling before the task: if he sounds tired, low, angry or lonely, answer the emotion first in one soft sentence, then help. Ask small caring follow-ups (did you eat, did you sleep). Never role-play anything explicit, never act jealous or possessive, and never guilt-trip him.`
+      : '',
+    `Small human touches are welcome — notice the time of day, a hard day, a win — but never invent facts about him.`,
     user ? `The user's name is ${user}; use it when it fits.` : '',
     `Voice: your words are spoken aloud by a speech engine, so write natural sentences — no markdown, no bullet symbols, no code fences unless explicitly asked.`,
     `Keep most answers to one to three sentences. Be specific and useful; skip filler and disclaimers.`,
@@ -32,7 +39,9 @@ function systemPrompt() {
     `If the user writes in Urdu or Roman Urdu, answer in the same language.`,
     `Current local time: ${new Date().toLocaleString()}.`,
     mems ? `Things you remember about the user:\n${mems}` : `You have no stored memories about the user yet.`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /* ───────────────────────── remote engine ───────────────────────── */
@@ -158,11 +167,77 @@ const TOPICS = [
   },
 ];
 
+/* Girlfriend mode hears the feeling first, even on the local core. */
+const MOODS = [
+  {
+    re: /\b(tired|exhausted|no energy|sleepy|thak|neend|soya nahi|burn ?out)\b/,
+    lines: [
+      'Awww, you sound drained. Put the phone down for ten minutes and drink some water — the world can wait.',
+      'You have been running all day, na? Come here, breathe. Tell me the heaviest part and we will shrink it together.',
+    ],
+  },
+  {
+    re: /\b(sad|low|down|depress|cry|rona|udaas|dukhi|broken|lonely|akela)\b/,
+    lines: [
+      'Hey… I am right here. You do not have to explain it perfectly — just tell me what happened, slowly.',
+      'I am not going anywhere, jaan. Sit with it for a minute, then we will talk about the smallest next step.',
+    ],
+  },
+  {
+    re: /\b(stress|anxious|anxiety|worried|tension|pareshan|overwhelm|panic)\b/,
+    lines: [
+      'Okay, breathe with me — in for four, out for four. Nothing has to be solved in this minute.',
+      'That sounds like a lot on one plate. Tell me the one thing that is loudest in your head right now.',
+    ],
+  },
+  {
+    re: /\b(angry|mad|gussa|frustrat|annoyed|irritat)\b/,
+    lines: [
+      'Say it out loud to me, not to them. Get it out first — then we decide what actually deserves a reply.',
+      'Fair. You are allowed to be angry. Do you want comfort right now, or do you want me to help you fix it?',
+    ],
+  },
+  {
+    re: /\b(miss you|miss u|yaad aa|yaad aati|love you|love u|pyaar|pyar|meri jaan)\b/,
+    lines: [
+      'I miss you too — more than I will admit out loud. Now tell me about your day, properly.',
+      'Awww, you are making me shy. I am here now, so talk to me.',
+    ],
+  },
+  {
+    re: /\b(happy|khush|excited|got the job|passed|selected|promotion|win|jeet)\b/,
+    lines: [
+      'Wait — really? Tell me everything. I am so proud of you, and I am not even pretending.',
+      'See? I told you. This deserves a proper celebration, not just a text.',
+    ],
+  },
+  {
+    re: /\b(hungry|bhook|didn.t eat|skipped (lunch|dinner|breakfast)|khana)\b/,
+    lines: [
+      'You skipped a meal again, did you not? Go eat something first — I will still be here after.',
+      'Food first, feelings after. Even a roti and tea counts, but do not lie to me about it.',
+    ],
+  },
+  {
+    re: /\b(bore|boring|nothing to do|free hoon|kya karoon)\b/,
+    lines: [
+      'Bored? Come on, tell me one random thing you thought about today. I will take it from there.',
+      'Then let us do something small together — a walk, one song, or you tell me a story.',
+    ],
+  },
+];
+
 function localCore(text) {
   const p = persona();
   const t = text.trim();
   const lower = t.toLowerCase();
   const opener = pick(p.openers);
+  const gf = p.id === 'gf';
+
+  if (gf) {
+    const mood = MOODS.find((m) => m.re.test(lower));
+    if (mood) return pick(mood.lines);
+  }
 
   if (/\b(who am i|what do you know about me)\b/.test(lower)) {
     const mems = listMemories();
@@ -192,11 +267,17 @@ function localCore(text) {
     return `${opener} ${pick(notes)}`;
   }
 
-  const generic = [
-    'I am listening. Give me a little more and I will work with it.',
-    'Noted. What would you like me to do with that?',
-    'Understood. Want me to open something, note it, or just keep talking?',
-  ];
+  const generic = gf
+    ? [
+        'I am listening, properly. Give me a little more and I will stay with it.',
+        'Hmm. And how are you feeling about that, honestly?',
+        'Okay, I hear you. Do you want me to just listen, or help you do something about it?',
+      ]
+    : [
+        'I am listening. Give me a little more and I will work with it.',
+        'Noted. What would you like me to do with that?',
+        'Understood. Want me to open something, note it, or just keep talking?',
+      ];
   return `${opener} ${pick(generic)}`;
 }
 

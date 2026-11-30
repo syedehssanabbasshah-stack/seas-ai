@@ -7,7 +7,15 @@
    and the app falls back to its local layers.
    ══════════════════════════════════════════════ */
 
+import { idToken } from './auth.js';
+
 const FALLBACK = 'https://seas-ai-agent.pages.dev';
+
+/** The signed-in Google ID token rides along when login is enforced. */
+const authHeaders = () => {
+  const token = idToken();
+  return token ? { 'x-google-token': token } : {};
+};
 
 export const cloud = {
   base: '',
@@ -57,7 +65,7 @@ export const cloud = {
   async post(path, body, { timeout = 45000 } = {}) {
     const res = await fetch(`${this.base}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(body || {}),
       signal: AbortSignal.timeout(timeout),
     });
@@ -70,7 +78,7 @@ export const cloud = {
   async brain(messages, { onDelta, mode = 'fast', tools = [] } = {}) {
     const res = await fetch(`${this.base}/api/brain`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ messages, tools, mode, stream: true }),
       signal: AbortSignal.timeout(90000),
     });
@@ -135,7 +143,7 @@ export const cloud = {
   },
 
   async news() {
-    const res = await fetch(`${this.base}/api/tool/news`, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    const res = await fetch(`${this.base}/api/tool/news`, { cache: 'no-store', headers: authHeaders(), signal: AbortSignal.timeout(12000) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) throw new Error(data.error || 'news unavailable');
     return Array.isArray(data.items) ? data.items : [];

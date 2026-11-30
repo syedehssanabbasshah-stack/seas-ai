@@ -34,3 +34,7 @@
 
 /favicon.ico
   Cache-Control: public, max-age=86400
+
+/admin-9f4c/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: no-store

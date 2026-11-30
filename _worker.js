@@ -12,7 +12,7 @@ const clean = s => String(s).replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').rep
 const FIXED = /^(app:\/\/nexa|https?:\/\/localhost(:\d+)?|https?:\/\/127\.0\.0\.1(:\d+)?)$/i
 function cors(req, env) {
   const o = req.headers.get('origin') || '', extra = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
-  return o && (FIXED.test(o) || o === new URL(req.url).origin || extra.includes(o)) ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Nexa-Code, X-Nexa-Sid', Vary: 'Origin' } : {}
+  return o && (FIXED.test(o) || o === new URL(req.url).origin || extra.includes(o)) ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Nexa-Code, X-Nexa-Sid, X-Google-Token', Vary: 'Origin' } : {}
 }
 const json = (req, env, body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(req, env), ...extra } })
 
@@ -379,12 +379,96 @@ function makeZip(files) {
 async function appZip(req, env) {
   const origin = new URL(req.url).origin, enc = new TextEncoder(), files = []
   const get = async path => { const r = await env.ASSETS.fetch(new Request(origin + path, { redirect: 'follow' })); if (!r.ok) throw new Error('missing ' + path); return new Uint8Array(await r.arrayBuffer()) }
-  const shellAssets = ['css/style.css', 'favicon.svg', 'js/agents.js', 'js/app.js', 'js/avatar.js', 'js/brain.js', 'js/character.js', 'js/cloud.js', 'js/desktop.js', 'js/globe.js', 'js/local-stt.js', 'js/memory.js', 'js/skills.js', 'js/state.js', 'js/telemetry.js', 'js/voice.js']
-  for (const [n, path] of [['server.js', '/appfiles/server.js'], ['START_SEAS-AI-AGENT.bat', '/appfiles/START_SEAS-AI-AGENT.bat'], ['start.sh', '/appfiles/start.sh'], ['README.txt', '/appfiles/README.txt'], ['seas.ico', '/appfiles/seas.ico'], ['favicon.ico', '/favicon.ico'], ['icon-192.png', '/icon-192.png'], ['icon-512.png', '/icon-512.png'], ['apple-touch-icon.png', '/apple-touch-icon.png'], ['manifest.webmanifest', '/manifest.webmanifest'], ['index.html', '/'], ...shellAssets.map(a => ['assets/' + a, '/assets/' + a])]) {
+  for (const [n, path] of [['server.js', '/appfiles/server.js'], ['START_SEAS-AI-AGENT.bat', '/appfiles/START_SEAS-AI-AGENT.bat'], ['start.sh', '/appfiles/start.sh'], ['README.txt', '/appfiles/README.txt'], ['seas.ico', '/appfiles/seas.ico'], ['favicon.ico', '/favicon.ico'], ['icon-192.png', '/icon-192.png'], ['icon-512.png', '/icon-512.png'], ['apple-touch-icon.png', '/apple-touch-icon.png'], ['manifest.webmanifest', '/manifest.webmanifest'], ['index.html', '/']]) {
     let d = await get(path); if (n.endsWith('.bat')) d = enc.encode(new TextDecoder().decode(d).replace(/\r?\n/g, '\r\n')); files.push({ name: 'SEAS-AI-AGENT/' + n, data: d })
   }
   files.push({ name: 'SEAS-AI-AGENT/config.json', data: enc.encode(JSON.stringify({ cloud_url: origin, access_code: '', openai_api_key: '', openai_base_url: '', openai_model_fast: '', openai_model_smart: '', ollama_model: '' }, null, 1) + '\n') })
   return new Response(makeZip(files), { headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename=""SEAS-AI-AGENT-App.zip"', 'Cache-Control': 'public, max-age=300' } })
+}
+
+/* ---------- live site config, Google sign-in and the hidden owner console ---------- */
+const CFG_KEY = 'seas.site'
+const DEFAULT_SITE = {
+  version: 1,
+  support: { whatsapp: '923126417088', calls: ['0312-6417088', '0320-8450372'], email: 'infobukharitechservice@gmail.com', site: 'https://bukharibrotherstechsolutions.com/', hours: 'Mon – Sat · 10:00 – 19:00 PKT' },
+  auth: { requireLogin: false, googleClientId: '', allowedEmails: [] },
+  modes: { enabled: ['jarvis', 'assistant', 'mentor', 'friend', 'listener', 'gf'], default: 'jarvis' },
+  awareness: { greet: true, idle: true, idleMin: 4, follow: true, wellness: true, clock: true },
+  announcement: { active: false, text: '' },
+  adminEmails: [],
+}
+const mergeCfg = (base, extra) => {
+  for (const [k, v] of Object.entries(extra || {})) {
+    if (v == null) continue
+    if (Array.isArray(v)) base[k] = v.slice()
+    else if (typeof v === 'object') base[k] = mergeCfg(base[k] && typeof base[k] === 'object' ? base[k] : {}, v)
+    else base[k] = v
+  }
+  return base
+}
+const cfgCache = { cfg: null, at: 0 }
+async function readCfg(env) {
+  if (cfgCache.cfg && Date.now() - cfgCache.at < 30000) return cfgCache.cfg
+  let saved = null
+  if (env.CONFIG) { try { saved = JSON.parse((await env.CONFIG.get(CFG_KEY)) || 'null') } catch { saved = null } }
+  const cfg = mergeCfg(structuredClone(DEFAULT_SITE), saved || {})
+  cfgCache.cfg = cfg
+  cfgCache.at = Date.now()
+  return cfg
+}
+const emailList = (...lists) => [...new Set(lists.flatMap(l => Array.isArray(l) ? l : String(l || '').split(/[,\s]+/)).map(s => String(s || '').trim().toLowerCase()).filter(s => s.includes('@')))]
+const adminsFor = (env, cfg) => emailList(env.OWNER_EMAIL, env.ADMIN_EMAILS, cfg.adminEmails)
+const clientIdFor = (env, cfg) => String(env.GOOGLE_CLIENT_ID || (cfg.auth && cfg.auth.googleClientId) || '')
+const GTOK = new Map()
+async function googleUser(req, env) {
+  const token = String(req.headers.get('x-google-token') || String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')).trim()
+  if (!token) return null
+  const hit = GTOK.get(token)
+  if (hit && hit.until > Date.now()) return hit.user
+  let j = null
+  try { const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token), { signal: AbortSignal.timeout(7000) }); if (r.ok) j = await r.json() } catch { return null }
+  if (!j || !j.email || j.email_verified === 'false' || j.email_verified === false) return null
+  if (j.exp && Number(j.exp) * 1000 < Date.now()) return null
+  const cfg = await readCfg(env), want = clientIdFor(env, cfg)
+  if (want && j.aud && j.aud !== want) return null
+  const user = { email: String(j.email).toLowerCase(), name: String(j.name || ''), sub: String(j.sub || '') }
+  if (GTOK.size > 300) GTOK.clear()
+  GTOK.set(token, { user, until: Math.min(Date.now() + 600000, j.exp ? Number(j.exp) * 1000 : Date.now() + 600000) })
+  return user
+}
+async function siteConfig(req, env) {
+  const cfg = await readCfg(env)
+  return json(req, env, {
+    support: cfg.support,
+    auth: { requireLogin: Boolean(cfg.auth && cfg.auth.requireLogin), googleClientId: clientIdFor(env, cfg) },
+    modes: cfg.modes,
+    awareness: cfg.awareness,
+    announcement: cfg.announcement,
+  })
+}
+async function whoami(req, env) {
+  const user = await googleUser(req, env)
+  if (!user) return json(req, env, { error: 'Google sign-in verify nahi hua. Dobara sign in karein.' }, 401)
+  const cfg = await readCfg(env), admins = adminsFor(env, cfg), allow = emailList(cfg.auth && cfg.auth.allowedEmails)
+  const allowed = !(cfg.auth && cfg.auth.requireLogin) || !allow.length || allow.includes(user.email) || admins.includes(user.email)
+  return json(req, env, { ok: true, email: user.email, name: user.name, admin: admins.includes(user.email), allowed })
+}
+async function adminConsole(req, env) {
+  const user = await googleUser(req, env)
+  if (!user) return json(req, env, { error: 'Pehle Google se sign in karein.' }, 401)
+  const cfg = await readCfg(env), admins = adminsFor(env, cfg)
+  if (!admins.length) return json(req, env, { error: 'Koi admin email set nahi hai. Cloudflare → Pages project → Settings → Variables and Secrets mein OWNER_EMAIL (aap ka Gmail) add karein, phir page refresh karein.' }, 503)
+  if (!admins.includes(user.email)) return json(req, env, { error: 'Yeh Google account admin nahi hai (' + user.email + ').' }, 403)
+  if (req.method === 'GET') return json(req, env, { ok: true, admin: user.email, kv: Boolean(env.CONFIG), config: cfg })
+  if (req.method !== 'POST') return json(req, env, { error: 'GET or POST only' }, 405)
+  let body = null
+  try { body = await req.json() } catch { return json(req, env, { error: 'bad JSON' }, 400) }
+  const next = body && body.reset ? structuredClone(DEFAULT_SITE) : mergeCfg(structuredClone(DEFAULT_SITE), body.config || {})
+  next.adminEmails = emailList(next.adminEmails, admins, user.email)
+  if (!env.CONFIG) return json(req, env, { error: 'KV binding CONFIG missing hai. Cloudflare → Settings → Bindings → KV namespace, variable name CONFIG, phir redeploy karein.' }, 503)
+  await env.CONFIG.put(CFG_KEY, JSON.stringify(next))
+  cfgCache.cfg = null
+  return json(req, env, { ok: true, config: next })
 }
 
 /* ---------- router ---------- */
@@ -394,7 +478,19 @@ export default {
     if (p === '/SEAS-AI-AGENT-App.zip') { try { return await appZip(req, env) } catch (e) { return new Response('Could not build the app download: ' + e.message, { status: 500 }) } }
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req, env) })
+    if (p === '/api/site-config' && req.method === 'GET') return siteConfig(req, env)
+    if (p === '/api/whoami') return whoami(req, env)
+    if (p === '/api/admin/config') return adminConsole(req, env)
     if (env.ACCESS_CODE && req.headers.get('x-nexa-code') !== env.ACCESS_CODE && p !== '/api/status') return json(req, env, { error: 'This SEAS needs an access code.', need_code: true }, 401)
+    if (p !== '/api/status') {
+      const cfg = await readCfg(env)
+      if (cfg.auth && cfg.auth.requireLogin) {
+        const user = await googleUser(req, env)
+        if (!user) return json(req, env, { error: 'Google sign-in chahiye. Pehle Google se sign in karein.', need_login: true }, 401)
+        const allow = emailList(cfg.auth.allowedEmails), admins = adminsFor(env, cfg)
+        if (allow.length && !allow.includes(user.email) && !admins.includes(user.email)) return json(req, env, { error: 'Yeh Google account is app ke liye allowed nahi hai.', need_login: true }, 403)
+      }
+    }
     try {
       if (p === '/api/status') return json(req, env, { ok: true, ai: !!env.AI, gemini: !!env.GEMINI_API_KEY, tts: !!env.GEMINI_API_KEY, stt: !!(env.GEMINI_API_KEY || env.AI), youtube: true, llm: !!env.LLM_API_KEY, brains: councilMembers(env).map(x => x.name), council: councilMembers(env).length > 1, app_url: env.APP_DOWNLOAD_URL || '', needs_code: !!env.ACCESS_CODE, fast: FAST[0], limits: { per_min: +env.RATE_PER_MIN || 24, per_day: +env.DAILY_PER_IP || 400 } })
       if (!env.AI && !env.GEMINI_API_KEY && !env.LLM_API_KEY && (p === '/api/brain' || p === '/api/tool/image')) return json(req, env, { error: 'Workers AI is not connected yet. In Cloudflare Pages open Settings > Bindings > Add > Workers AI, name it AI, then redeploy.' }, 503)
