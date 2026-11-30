@@ -390,7 +390,7 @@ async function appZip(req, env) {
 const CFG_KEY = 'seas.site'
 const DEFAULT_SITE = {
   version: 1,
-  support: { whatsapp: '923126417088', calls: ['0312-6417088', '0320-8450372'], email: 'infobukharitechservice@gmail.com', site: 'https://bukharibrotherstechsolutions.com/', hours: 'Mon – Sat · 10:00 – 19:00 PKT' },
+  support: { whatsapp: '923126417088', calls: ['0312-6417088', '0320-8450372'], email: 'infobukharibrothertechsolution@gmail.com', site: 'https://bukharibrotherstechsolutions.com/', hours: 'Mon – Sat · 10:00 – 19:00 PKT' },
   auth: { requireLogin: false, googleClientId: '', allowedEmails: [] },
   modes: { enabled: ['jarvis', 'assistant', 'mentor', 'friend', 'listener', 'gf'], default: 'jarvis' },
   awareness: { greet: true, idle: true, idleMin: 4, follow: true, wellness: true, clock: true },

@@ -12,7 +12,7 @@ export const DEFAULT_SITE = {
   support: {
     whatsapp: '923126417088',
     calls: ['0312-6417088', '0320-8450372'],
-    email: 'infobukharitechservice@gmail.com',
+    email: 'infobukharibrothertechsolution@gmail.com',
     site: 'https://bukharibrotherstechsolutions.com/',
     hours: 'Mon – Sat · 10:00 – 19:00 PKT',
   },

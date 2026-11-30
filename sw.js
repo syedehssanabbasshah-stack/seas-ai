@@ -1,4 +1,4 @@
-const V='seas-v6',SHELL=['./','manifest.webmanifest','icon-192.png?v=5','icon-512.png?v=5','favicon.ico?v=5'];
+const V='seas-v7',SHELL=['./','manifest.webmanifest','icon-192.png?v=5','icon-512.png?v=5','favicon.ico?v=5'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/')||u.pathname==='/SEAS-AI-AGENT-App.zip'||u.pathname.startsWith('/appfiles/'))return;
