@@ -1,7 +1,7 @@
 {
   "name": "seas-ai-desktop",
   "productName": "Seas AI",
-  "version": "3.3.1",
+  "version": "4.0.0",
   "description": "Seas AI — desktop personal assistant shell (Electron wrapper)",
   "author": "Seas AI",
   "main": "main.js",
@@ -18,7 +18,13 @@
     "web:build": "node scripts/web-build.mjs",
     "web:zip": "npm run web:build && node scripts/cloudflare-zip.mjs",
     "web:preview": "python3 -m http.server 3002 --directory dist-web --bind 0.0.0.0",
-    "web:deploy": "wrangler pages deploy dist-web --project-name seas-ai-agent"
+    "web:deploy": "wrangler pages deploy dist-web --project-name seas-ai-agent",
+    "portal:build": "node scripts/portal-build.mjs",
+    "portal:zip": "npm run portal:build && node scripts/portal-zip.mjs",
+    "portal:single": "node scripts/portal-single.mjs",
+    "app:single": "node scripts/app-single.mjs",
+    "upload:full": "node scripts/full-upload.mjs",
+    "portal:dev": "npm run portal:build && wrangler dev --config dist-portal/wrangler.toml --port 3010"
   },
   "devDependencies": {
     "electron": "^45.4.1",
@@ -44,7 +50,14 @@
       "package.json"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Seas-AI-${version}-Setup.${ext}"
     },
     "nsis": {
@@ -59,7 +72,14 @@
       "uninstallDisplayName": "Seas AI ${version}"
     },
     "linux": {
-      "target": [{ "target": "AppImage", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "syncDesktopName": true,
       "category": "Utility",
       "synopsis": "Sci-fi AI desktop assistant",
@@ -75,6 +95,3 @@
     }
   }
 }
-
-
-
