@@ -101,8 +101,7 @@ export const DEFAULTS = {
   baseUrl: 'https://api.openai.com/v1',
   model: 'gpt-4o-mini',
   apiKey: '',
-  elevenKey: '',
-  elevenVoice: '',
+  voice: 'auto',
   history: [],
   assistantName: '',
   userName: '',
@@ -163,4 +162,10 @@ export function tone() {
 
 export function engineName() {
   return state.apiKey ? state.model || 'remote engine' : 'local core';
+}
+
+/* Feature packs load with the settings module. The Mark LVII pack builds its own
+   panel and hooks, so a build that does not wire it still gets it. */
+if (typeof window !== 'undefined') {
+  import('./mark.js?v=1').catch(() => {});
 }
